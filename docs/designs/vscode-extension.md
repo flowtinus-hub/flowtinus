@@ -1,8 +1,6 @@
 # The VS Code extension (#86)
 
-The design of #86, from the grill on the prototype (`feature/vscode-prototype`, commit 50fffcd) and what it found. A
-draft on `feature/86`: no issues are opened from it until the maintainer closes a round on it. The terms are in
-`GLOSSARY.md`: Extension, Local server, Canonical form.
+The design of the VS Code extension, from the grill on the prototype (`feature/vscode-prototype`, commit 50fffcd; its findings are in the comments below). Also in `docs/designs/vscode-extension.md` on `feature/86`. The terms are in `GLOSSARY.md`: Extension, Local server, Canonical form.
 
 ## Problem Statement
 
@@ -194,7 +192,7 @@ editor's code on main, to the local server's row.
 - The extension keeps the index and validates on change, with a debounce: the changed file, then the cross-file checks.
   The index is rebuilt in full on bulk changes (checkout, pull, merge, many files at once).
 - A relative import in a script is refused by the core (a separate fix that lands before #86); the extension shows it in
-  Problems with a quick fix to the `@w/...` path (ticket 10).
+  Problems with a quick fix to the `@w/...` path (#147).
 
 ### Run and the local server
 
@@ -224,7 +222,7 @@ editor's code on main, to the local server's row.
   worktree, `.git` is a file), never in `.gitignore`. It refuses when a tracked `tsconfig.json` already exists.
 - The extension runs it again when a project or a workspace is added or renamed. CI and agents run
   `flowtinus tsconfig && tsc --noEmit`.
-- Auto import writes `@w/...` paths (ticket 10).
+- Auto import writes `@w/...` paths (#147).
 
 ### The explorer's commands
 
@@ -274,31 +272,22 @@ editor's code on main, to the local server's row.
 
 ## Tickets
 
-In this order; the host capabilities and `/health` do not depend on the core pieces and go in parallel with them.
+Sub-issues of #86, with native blocking links. The host capabilities and `/health` do not depend on the core pieces and go in parallel with them; #133 and #134 land before the tickets they block.
 
-1. The per-file validator, and `validateWorkspaceTree` as its loop plus the cross-file checks (core).
-2. The index of the tree's facts and incremental validation on it, rebuilt in full on bulk changes (core).
-3. The rename rewrite as data, and `flowtinus mv` with `--dry-run` (core, CLI).
-4. `flowtinus tsconfig` (core, CLI).
-5. `flowtinus new` for workspace, script and folder (core, CLI).
-6. The host capabilities in `flowtinus.editor/src/host` (editor). In parallel.
-7. The contract version constant in the core, and `/health` reporting it with the workspaces and the HEAD branch and
-   commit (core, server). In parallel.
-8. The extension: the package, the webview and the three-way call split, the text views, diagnostics, completions and
-   hovers, and `bun run vscode [path]` with the sample repo. The new package also gets its own `package.json` COPY line in
-   the server's Dockerfile, before `bun install --frozen-lockfile` (or the image's install fails against the lock file),
-   and its entry in the root `typecheck` script. After 2, 5 and 6.
-9. The extension: Run (save the tree's dirty files, the clone and version checks, the run's result, Calls). After 7 and 8.
-10. The extension: the explorer's commands, running `flowtinus tsconfig` on project and workspace changes, auto import
-    writing `@w/...` paths, and the quick fix from a relative import to its `@w/...` path. After 4, 5 and 8 (and the
-    relative-import fix in the core).
-11. The extension: renames, the extension's Rename command and the workspace-rename modal. After 3 and 8.
-12. `bun run vscode:install`: packaging the `.vsix` and installing it, and the `AGENTS.md` lines in the local server
-    README. After 9. It confirms that `vsce` packages cleanly from the bun workspace (the extension is bundled, so no
-    dependency should need resolving).
+1. #138 One validator per file of the repo format (core).
+2. #139 An index of the tree that validates incrementally (core). Blocked by #138.
+3. #140 The rename rewrite, and `flowtinus mv` (core, CLI). Blocked by #139.
+4. #141 `flowtinus tsconfig` (core, CLI).
+5. #142 `flowtinus new` for workspace, script and folder (core, CLI).
+6. #143 Host capabilities in the editor (editor).
+7. #144 The contract version, and `/health` reporting the clone (core, server).
+8. #145 The webview, the call split and the text views. Blocked by #139, #142, #143.
+9. #146 Run on the local server. Blocked by #144, #145, #134.
+10. #147 The explorer's commands and scripts' types. Blocked by #141, #142, #145, #133.
+11. #148 Renames. Blocked by #140, #145.
+12. #149 `bun run vscode:install`. Blocked by #146.
 
-**Every extension ticket (8 to 12) repeats the section "The prototype is reference only"**, and names the files it takes
-from the branch, since each is implemented in a fresh context that reads only this spec and its ticket.
+**Every extension ticket (#143, #145 to #149) repeats the section "The prototype is reference only"** and names the files it takes from the branch, since each is implemented in a fresh context that reads only this spec and its ticket.
 
 ## Testing Decisions
 
@@ -315,9 +304,7 @@ from the branch, since each is implemented in a fresh context that reads only th
 
 - Publishing (Marketplace, Open VSX) and a publisher account.
 - A remote server, a personal access token, and auth on the editor's routes.
-- Separate issues, opened once this spec is closed: refuse relative imports in the core (before #86); bind the local
-  server's port to `127.0.0.1` (before #86); an `id` in `workspace.yaml`, which would let a workspace be renamed; `@w/`
-  types in the webview's Monaco; incremental whole-tree validation in the reconcile and the CLI (after #86).
+- Separate issues: #133 refuse a relative import in a script (before #86); #134 the local server's api listens only on `127.0.0.1` (before #86); #135 an `id` in `workspace.yaml`, so a workspace can be renamed; #136 `@w/` types in the editor's Monaco; #137 incremental whole-tree validation in the reconcile and the CLI (after #86).
 - A visual editor for connections, projects and workspaces.
 
 ## Further Notes
