@@ -65,6 +65,15 @@ export function scriptImports(code: string): string[] {
     return [...new Set([...code.matchAll(new RegExp(IMPORT_OF, 'g'))].map(match => match[3]!))];
 }
 
+const RELATIVE_IMPORT = String.raw`(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])(\.\.?/[^'"]*)\1`;
+
+export function relativeImports(code: string): { specifier: string; line: number }[] {
+    return [...code.matchAll(new RegExp(RELATIVE_IMPORT, 'g'))].map(match => ({
+        specifier: match[2]!,
+        line: code.slice(0, match.index).split('\n').length,
+    }));
+}
+
 export function movedScriptImports(code: string, from: string, to: string): string {
     return code.replace(new RegExp(IMPORT_OF, 'g'), (whole, head: string, quote: string, path: string) =>
         insideScriptFolder(path, from) ? `${head}${movedScriptPath(path, from, to)}${quote}` : whole,
