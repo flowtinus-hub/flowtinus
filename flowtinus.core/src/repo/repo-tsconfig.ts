@@ -5,7 +5,8 @@ import { repoEntry } from './repo-layout';
 
 export const REPO_TSCONFIG = { config: 'tsconfig.json', globals: '.flowtinus/globals.d.ts' } as const;
 
-/** the files that let tsc (and VS Code) check a repository's scripts as the editor does: its import paths and its globals */
+export const TSCONFIG_TRACKED = `${REPO_TSCONFIG.config} is tracked by git: Flowtinus never overwrites it.`;
+
 export function repoTsconfig(files: Record<string, string>): Record<string, string> {
     const entries = Object.keys(files).map(repoEntry);
     const workspaces = entries.flatMap(entry => (entry.kind === 'workspace' ? [entry.workspace] : [])).sort();

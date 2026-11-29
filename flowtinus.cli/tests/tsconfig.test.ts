@@ -120,7 +120,7 @@ describe('flowtinus tsconfig refuses', () => {
         const root = committed({ ...TREE, 'tsconfig.json': '{ "mine": true }\n' });
         expect(await main(['tsconfig'], root)).toEqual({
             code: 1,
-            output: 'tsconfig.json is tracked by git: flowtinus tsconfig never overwrites it.\n',
+            output: 'tsconfig.json is tracked by git: Flowtinus never overwrites it.\n',
         });
         expect(read(root, 'tsconfig.json')).toBe('{ "mine": true }\n');
         expect(existsSync(join(root, '.flowtinus'))).toBe(false);

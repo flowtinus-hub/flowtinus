@@ -1,13 +1,13 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
-import { handleOf, REPO_TSCONFIG, relativeScriptImports, repoTsconfig, scriptAddress } from '@flowtinus/core';
+import { handleOf, REPO_TSCONFIG, relativeScriptImports, repoPath, repoTsconfig, scriptAddress, TSCONFIG_TRACKED } from '@flowtinus/core';
 import { readRepository, writeRepoTsconfig } from '@flowtinus/core/disk';
+import { readText, subfolders } from './fs';
 import type { RepoTree, Trees } from './tree';
 
 const SETTLE_MS = 300;
 
-/** the file of the tree a script's import path (`@w/<workspace>/<project handle>/scripts/<path>`) names */
 export function scriptFile(tree: RepoTree, importPath: string): string | undefined {
     const address = scriptAddress(importPath);
     if (!address) {
@@ -17,11 +17,10 @@ export function scriptFile(tree: RepoTree, importPath: string): string | undefin
         .filesOf(address.workspace)
         .flatMap(file => ('project' in file.entry ? [file.entry.project] : []))
         .find(name => handleOf(name) === address.project);
-    const path = project && `${address.workspace}/projects/${project}/scripts/${address.path}.ts`;
+    const path = project && repoPath.script(address.workspace, project, address.path);
     return path && tree.has(path) ? tree.fsPath(path) : undefined;
 }
 
-/** a script in VS Code's own editor, beside the flow that names it */
 export async function openScript(tree: RepoTree | undefined, importPath: string): Promise<void> {
     const file = tree && scriptFile(tree, importPath);
     if (!file) {
@@ -31,7 +30,6 @@ export async function openScript(tree: RepoTree | undefined, importPath: string)
     await vscode.window.showTextDocument(vscode.Uri.file(file), { viewColumn: vscode.ViewColumn.Beside, preview: false });
 }
 
-/** a relative import in a script (an error in Problems): a quick fix to the @w/... path it points at */
 class RelativeImportFix implements vscode.CodeActionProvider {
     constructor(private readonly trees: Trees) {}
 
@@ -70,33 +68,12 @@ class RelativeImportFix implements vscode.CodeActionProvider {
     }
 }
 
-const folders = (path: string) => {
-    try {
-        return readdirSync(path, { withFileTypes: true })
-            .filter(entry => entry.isDirectory())
-            .map(entry => entry.name)
-            .sort();
-    } catch {
-        return [];
-    }
-};
-
-/** the workspaces and their projects' folders, as the disk has them: what the tsconfig's paths follow */
 const layout = (root: string) =>
-    folders(root)
-        .filter(workspace => existsSync(join(root, workspace, 'workspace.yaml')))
-        .map(workspace => `${workspace}/${folders(join(root, workspace, 'projects')).join('\0')}`)
+    subfolders(root)
+        .filter(workspace => existsSync(join(root, repoPath.workspace(workspace))))
+        .map(workspace => `${workspace}/${subfolders(join(root, workspace, 'projects')).join('\0')}`)
         .join('\n');
 
-const readText = (path: string) => {
-    try {
-        return readFileSync(path, 'utf8');
-    } catch {
-        return undefined;
-    }
-};
-
-/** the generated tsconfig.json (and the runtime's globals) of each tree, written again when a project or a workspace is added or renamed */
 class Tsconfigs implements vscode.Disposable {
     private readonly layouts = new Map<string, string>();
     private readonly warned = new Set<string>();
@@ -104,23 +81,23 @@ class Tsconfigs implements vscode.Disposable {
 
     constructor(private readonly trees: Trees) {}
 
-    soon(): void {
+    refreshSoon(): void {
         clearTimeout(this.timer);
-        this.timer = setTimeout(() => this.now(), SETTLE_MS);
+        this.timer = setTimeout(() => this.refreshNow(), SETTLE_MS);
     }
 
-    now(): void {
+    refreshNow(): void {
         clearTimeout(this.timer);
         for (const { root } of this.trees.all()) {
-            const now = layout(root);
-            if (this.layouts.get(root) !== now) {
-                this.layouts.set(root, now);
-                this.keep(root);
+            const current = layout(root);
+            if (this.layouts.get(root) !== current) {
+                this.layouts.set(root, current);
+                this.write(root);
             }
         }
     }
 
-    private keep(root: string) {
+    private write(root: string) {
         try {
             const { files, workspaces } = readRepository(root);
             const wanted = repoTsconfig(files);
@@ -130,9 +107,7 @@ class Tsconfigs implements vscode.Disposable {
             const written = writeRepoTsconfig(root);
             if (!written.ok && written.refused === 'tracked' && !this.warned.has(root)) {
                 this.warned.add(root);
-                void vscode.window.showWarningMessage(
-                    `${REPO_TSCONFIG.config} is tracked by git in ${root}: Flowtinus never overwrites it, so @w/... imports may not type check.`,
-                );
+                void vscode.window.showWarningMessage(`${TSCONFIG_TRACKED} In ${root}, @w/... imports may not type check.`);
             }
         } catch (error) {
             void vscode.window.showWarningMessage(`Flowtinus could not write ${REPO_TSCONFIG.config}: ${(error as Error).message}`);
@@ -144,23 +119,21 @@ class Tsconfigs implements vscode.Disposable {
     }
 }
 
-/** scripts' types: the generated tsconfig kept up to date, and the quick fix of a relative import */
 export function registerScripts(trees: Trees): vscode.Disposable {
     const tsconfigs = new Tsconfigs(trees);
-    // a project or a workspace added, removed or renamed: its folder appears or goes
     const watcher = vscode.workspace.createFileSystemWatcher('**/*', false, true, false);
     const onDisk = (uri: vscode.Uri) => {
         if (!/[\\/]\.git([\\/]|$)/.test(uri.fsPath)) {
-            tsconfigs.soon();
+            tsconfigs.refreshSoon();
         }
     };
-    tsconfigs.now();
+    tsconfigs.refreshNow();
     return vscode.Disposable.from(
         tsconfigs,
         watcher,
         watcher.onDidCreate(onDisk),
         watcher.onDidDelete(onDisk),
-        vscode.workspace.onDidChangeWorkspaceFolders(() => tsconfigs.soon()),
+        vscode.workspace.onDidChangeWorkspaceFolders(() => tsconfigs.refreshSoon()),
         vscode.languages.registerCodeActionsProvider({ scheme: 'file', language: 'typescript' }, new RelativeImportFix(trees), {
             providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],
         }),

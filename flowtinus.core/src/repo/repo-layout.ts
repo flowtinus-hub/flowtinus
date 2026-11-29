@@ -50,3 +50,27 @@ export function repoEntry(path: string): RepoEntry {
     }
     return { kind: 'unknown' };
 }
+
+export type RepoPlace =
+    | { kind: 'repository' }
+    | { kind: 'workspace'; workspace: string }
+    | { kind: 'project'; workspace: string; project: string }
+    | { kind: 'folder'; workspace: string; project: string; folders: string[] }
+    | { kind: 'scriptFolder'; workspace: string; project: string; path: string };
+
+export function repoPlace(folder: string): RepoPlace {
+    const [workspace, area, project, section, ...inside] = folder.split('/').filter(Boolean);
+    if (workspace === undefined) {
+        return { kind: 'repository' };
+    }
+    if (area !== 'projects' || project === undefined) {
+        return { kind: 'workspace', workspace };
+    }
+    if (section === 'flows') {
+        return { kind: 'folder', workspace, project, folders: inside };
+    }
+    if (section === 'scripts') {
+        return { kind: 'scriptFolder', workspace, project, path: inside.join('/') };
+    }
+    return { kind: 'project', workspace, project };
+}

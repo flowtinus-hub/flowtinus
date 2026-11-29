@@ -4,18 +4,11 @@ import { gitOutput } from '@flowtinus/core/disk';
 import { ADMIN, refused, type Answer } from './api';
 import type { RepoTree } from './tree';
 
-/*
- * The local server (#85) running on the same clone: Run, a run's results and its cancel, the last run, the Calls list,
- * the pins, the secrets and variables. Before each Run its /health says whether it serves this clone, on the same
- * contract.
- */
-
 const HEALTH_MS = 3_000;
 
 export const localServerUrl = () =>
     (vscode.workspace.getConfiguration('flowtinus').get<string>('localServer') || 'http://localhost:5190').replace(/\/+$/, '');
 
-/** the server's answer, or undefined when none answers */
 export async function callLocalServer(method: string, path: string, body?: unknown, timeoutMs?: number): Promise<Answer | undefined> {
     try {
         const response = await fetch(`${localServerUrl()}${path}`, {
@@ -39,7 +32,6 @@ const gitOut = (root: string, args: string[]) => {
 
 const sorted = (list: string[]) => [...list].sort().join('/');
 
-/** why Run cannot go to the local server now, or null when it serves this clone on the same contract */
 export async function runBlocked(tree: RepoTree): Promise<string | null> {
     const url = localServerUrl();
     const answer = await callLocalServer('GET', '/health', undefined, HEALTH_MS);
@@ -72,7 +64,6 @@ export async function runBlocked(tree: RepoTree): Promise<string | null> {
 
 const OF_THE_TREE = new Set(['flow', 'script', 'connection', 'project', 'workspace']);
 
-/** saves the tree's dirty files (flows, scripts, connections, project.yaml, workspace.yaml), never another file */
 export async function saveTree(tree: RepoTree): Promise<Answer | null> {
     const dirty = vscode.workspace.textDocuments.filter(document => {
         const path = document.isDirty && document.uri.scheme === 'file' ? tree.pathOf(document.uri.fsPath) : undefined;
@@ -87,7 +78,6 @@ export async function saveTree(tree: RepoTree): Promise<Answer | null> {
     return failed.length ? refused(409, 'not-saved', `${failed.join(', ')} could not be saved, so the flow did not run.`) : null;
 }
 
-/** Start Run refused because the tree is not valid: shown with a way to Problems */
 export function showRefusal(message: string): void {
     void vscode.window.showErrorMessage(message, 'Show Problems').then(choice => {
         if (choice) {

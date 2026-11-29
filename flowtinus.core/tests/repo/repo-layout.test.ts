@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { repoEntry, repoPath } from '../../src/index';
+import { repoEntry, repoPath, repoPlace } from '../../src/index';
 
 test('every file of the layout says what it is and names it by its path', () => {
     expect(repoEntry('.gitattributes')).toEqual({ kind: 'gitattributes' });
@@ -63,4 +63,27 @@ test('the paths the app writes are the ones it reads', () => {
         name: 'Load',
     });
     expect(repoEntry(repoPath.scriptFolder('acme', 'Sales', 'a/b'))).toMatchObject({ kind: 'scriptFolder', path: 'a/b' });
+});
+
+test('a folder of the repository is the workspace, the project or the folder of flows or scripts it is in', () => {
+    expect(repoPlace('')).toEqual({ kind: 'repository' });
+    expect(repoPlace('acme')).toEqual({ kind: 'workspace', workspace: 'acme' });
+    expect(repoPlace('acme/connections')).toEqual({ kind: 'workspace', workspace: 'acme' });
+    expect(repoPlace('acme/projects')).toEqual({ kind: 'workspace', workspace: 'acme' });
+    expect(repoPlace('acme/projects/Sales')).toEqual({ kind: 'project', workspace: 'acme', project: 'Sales' });
+    expect(repoPlace('acme/projects/Sales/docs/old')).toEqual({ kind: 'project', workspace: 'acme', project: 'Sales' });
+    expect(repoPlace('acme/projects/Sales/flows')).toEqual({ kind: 'folder', workspace: 'acme', project: 'Sales', folders: [] });
+    expect(repoPlace('acme/projects/Sales/flows/Daily/ERP')).toEqual({
+        kind: 'folder',
+        workspace: 'acme',
+        project: 'Sales',
+        folders: ['Daily', 'ERP'],
+    });
+    expect(repoPlace('acme/projects/Sales/scripts')).toEqual({ kind: 'scriptFolder', workspace: 'acme', project: 'Sales', path: '' });
+    expect(repoPlace('acme/projects/Sales/scripts/lib/dates')).toEqual({
+        kind: 'scriptFolder',
+        workspace: 'acme',
+        project: 'Sales',
+        path: 'lib/dates',
+    });
 });

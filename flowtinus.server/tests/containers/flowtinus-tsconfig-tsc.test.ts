@@ -8,7 +8,6 @@ import { GITATTRIBUTES, workspaceToYaml } from '@flowtinus/core';
 
 setDefaultTimeout(60_000);
 
-// what CI and agents run on a flows repo: `flowtinus tsconfig && tsc --noEmit`, both as processes of their own
 const CLI = fileURLToPath(new URL('../../../flowtinus.cli/src/bin.ts', import.meta.url));
 const TSC = join(dirname(createRequire(import.meta.url).resolve('typescript/package.json')), 'bin', 'tsc');
 

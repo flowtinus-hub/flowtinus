@@ -54,7 +54,6 @@ export const run: Command = async (args, cwd) => {
     const given = resolve(cwd, normalize(request.path));
     const file = resolve(cwd, newRepoFile({ kind: request.kind, path: normalize(request.path) }));
     const shown = (path: string) => slashed(relative(cwd, path));
-    // a folder is there as soon as it is, a .gitkeep or not
     if (existsSync(request.kind === 'folder' ? given : file)) {
         return { code: 1, output: `${shown(request.kind === 'folder' ? given : file)} is already there.\n` };
     }

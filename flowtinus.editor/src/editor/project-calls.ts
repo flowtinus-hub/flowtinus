@@ -34,7 +34,7 @@ const subscribe = (listener: () => void) => {
     return () => listeners.delete(listener);
 };
 
-/** the project's calls as last read (null until then); reads them when they are not fresh (never where the host has no Calls) */
+/** the project's calls as last read (null until then); reads them when they are not fresh */
 export function useProjectCalls(projectId: string): FlowCalls | null {
     const calls = useCan('calls');
     const data = useSyncExternalStore(

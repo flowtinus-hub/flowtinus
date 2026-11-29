@@ -11,7 +11,7 @@ import { ThemeToggle } from '@/layout/theme-toggle';
 import { ProjectBreadcrumb } from '@/pages/project-flows/project-breadcrumb';
 import { ServerGate } from '@/components/server-gate';
 import { FlowActions } from './flow-actions';
-import { Can, useCan, useHostDocument } from '@/host/host';
+import { Can, useCan, useHostDocument, useRunOff } from '@/host/host';
 import { FlowCallsPanel } from './flow-calls';
 import { SaveStatus } from './save-status';
 import { WorkerTagMenu } from './worker-tag-menu';
@@ -91,6 +91,7 @@ export function FlowEditorPage() {
     const userHandle = me.status === 'ready' ? me.me.handle : null;
     const hostGit = useCan('git');
     const hostRuns = useCan('run');
+    const runOff = useRunOff();
     const hostCalls = useCan('calls');
     const hostWorkers = useCan('workers');
     const hostNavigate = useCan('navigate');
@@ -405,7 +406,7 @@ export function FlowEditorPage() {
     const runFrom = useCallback((nodeId: string) => void executeRef.current('test', nodeId), []);
     // Ctrl+Enter (Cmd on a Mac): a test run, as the top bar's Run, when Run can be clicked; not while typing in a field or in
     // a window or dialog
-    const canRun = Boolean(hostRuns && current?.flow && !archived && !gone && connection.state === 'online');
+    const canRun = Boolean(hostRuns && runOff === null && current?.flow && !archived && !gone && connection.state === 'online');
     const testRun = useRef(() => {});
     useEffect(() => {
         testRun.current = () => canRun && run('test');
@@ -483,7 +484,6 @@ export function FlowEditorPage() {
                         ))}
                     <SaveStatus
                         save={save}
-                        // saved as a new flow, the page goes to it: a host that cannot navigate offers only the reload
                         disk={local ? { onReload: reloadFromDisk, ...(hostNavigate ? { onSaveAsNew: saveAsNewFlow } : {}) } : undefined}
                         archived={
                             archived
@@ -591,7 +591,6 @@ export function FlowEditorPage() {
                                                 </Can>
                                             </>
                                         ) : (
-                                            // after Group: Deploy, and the schedules of the deployed version
                                             <>
                                                 <Can do="deploy">
                                                     <DeployMenu
