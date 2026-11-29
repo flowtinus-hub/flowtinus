@@ -67,6 +67,8 @@ export class RepoTree {
 
     text = (path: string) => this.files.get(path);
 
+    contents = (): Record<string, string> => Object.fromEntries(this.files);
+
     has = (path: string) => this.files.has(path);
 
     /** a file added or changed (a new workspace indexes the tree again) */
