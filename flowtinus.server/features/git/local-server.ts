@@ -1,4 +1,5 @@
-import { gitOutput } from '@flowtinus/core/disk';
+import { EXTENSION_CONTRACT_VERSION } from '@flowtinus/core';
+import { gitOutput, readRepository } from '@flowtinus/core/disk';
 import { fail, type UseCaseResult } from '#shared/use-cases/use-case-result';
 import type { GitOptions } from './git-config';
 
@@ -27,4 +28,14 @@ const gitOut = (repo: string, args: string[]) => {
 export const localHead = (repo: string): LocalHead => ({
     branch: gitOut(repo, ['symbolic-ref', '--short', '-q', 'HEAD']),
     sha: gitOut(repo, ['rev-parse', '--short', '-q', '--verify', 'HEAD']),
+});
+
+export type LocalClone = { contract: number; workspaces: string[]; branch: string | null; commit: string | null };
+
+/** what the extension compares with its own clone and contract before a Run; a detached HEAD has no branch */
+export const localClone = (repo: string): LocalClone => ({
+    contract: EXTENSION_CONTRACT_VERSION,
+    workspaces: readRepository(repo).workspaces,
+    branch: localHead(repo).branch,
+    commit: gitOut(repo, ['rev-parse', '-q', '--verify', 'HEAD']),
 });
