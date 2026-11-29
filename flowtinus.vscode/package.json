@@ -1,0 +1,88 @@
+{
+  "name": "flowtinus-vscode",
+  "displayName": "Flowtinus",
+  "description": "The Flowtinus flow editor in VS Code, on your own clone of a flows repository.",
+  "private": true,
+  "version": "0.1.0",
+  "publisher": "flowtinus",
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "workspaceContains:**/workspace.yaml"
+  ],
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "flowtinus.flow",
+        "displayName": "Flowtinus flow",
+        "selector": [
+          {
+            "filenamePattern": "*.flow.yaml"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "commands": [
+      {
+        "command": "flowtinus.reopenWithText",
+        "title": "Reopen with text",
+        "category": "Flowtinus",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "flowtinus.openVisualEditor",
+        "title": "Open in the visual editor",
+        "category": "Flowtinus",
+        "icon": "$(type-hierarchy)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "flowtinus.reopenWithText",
+          "when": "activeCustomEditorId == flowtinus.flow",
+          "group": "navigation"
+        },
+        {
+          "command": "flowtinus.openVisualEditor",
+          "when": "resourceFilename =~ /\\.flow\\.yaml$/ && activeEditor == workbench.editors.files.textFileEditor || resourceFilename =~ /\\.flow\\.yaml$/ && isInDiffEditor",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "flowtinus.reopenWithText",
+          "when": "activeCustomEditorId == flowtinus.flow"
+        },
+        {
+          "command": "flowtinus.openVisualEditor",
+          "when": "resourceFilename =~ /\\.flow\\.yaml$/"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.webview.json"
+  },
+  "dependencies": {
+    "@flowtinus/core": "workspace:*",
+    "@flowtinus/editor": "workspace:*",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@types/vscode": "^1.100.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.1",
+    "typescript": "~7.0.2",
+    "vite": "^8.3.5"
+  }
+}

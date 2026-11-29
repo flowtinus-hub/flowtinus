@@ -31,6 +31,7 @@ import { arrangeWithLoops, fileEdgeOf, invalidEdges, LOOP_END_GAP, LOOP_END_TYPE
 import { LoopEndNodeMemo, LoopNodeMemo } from '@/editor/loop-node';
 import { LoopWindow } from '@/editor/loop-window';
 import { HistoryContext, isEditableField, shortcutsBusy, UndoStack } from '@/editor/history';
+import { useCan } from '@/host/host';
 import { canvasHasFocus, copiedSelection, pastedCopy } from '@/editor/clipboard';
 import { preloadCodeEditor } from '@/editor/code-editor-loader';
 import { ComponentPalette, PALETTE_RAIL, PALETTE_WIDTH } from './component-palette';
@@ -363,6 +364,7 @@ export function FlowCanvas(props: {
     // Ctrl+S saves now (anywhere, as in any editor); Ctrl+Z undoes; Ctrl+Y or Ctrl+Shift+Z redoes (Cmd on a Mac); typing
     // in a field keeps the field's own undo
     const saveNow = draft.saveNow;
+    const hostUndo = useCan('undo');
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
             if (!(event.metaKey || event.ctrlKey)) {
@@ -376,7 +378,7 @@ export function FlowCanvas(props: {
                 return;
             }
 
-            if (isEditableField(event.target) || readOnly) {
+            if (isEditableField(event.target) || readOnly || !hostUndo) {
                 return;
             }
 
@@ -390,7 +392,7 @@ export function FlowCanvas(props: {
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [undo, redo, saveNow, readOnly]);
+    }, [undo, redo, saveNow, readOnly, hostUndo]);
 
     // the code editor (Monaco) in the background: a window with code opens with it at once
     useEffect(preloadCodeEditor, []);
@@ -989,30 +991,32 @@ export function FlowCanvas(props: {
                                                         >
                                                             <Network className="-rotate-90" /> Arrange
                                                         </Button>
-                                                        <div className="flex rounded-md bg-card shadow-md">
-                                                            <Button
-                                                                variant="outline"
-                                                                size="icon-sm"
-                                                                className="rounded-r-none"
-                                                                disabled={!steps.undo}
-                                                                onClick={undo}
-                                                                title="Undo (Ctrl+Z)"
-                                                                aria-label="Undo"
-                                                            >
-                                                                <Undo2 />
-                                                            </Button>
-                                                            <Button
-                                                                variant="outline"
-                                                                size="icon-sm"
-                                                                className="-ml-px rounded-l-none"
-                                                                disabled={!steps.redo}
-                                                                onClick={redo}
-                                                                title="Redo (Ctrl+Y)"
-                                                                aria-label="Redo"
-                                                            >
-                                                                <Redo2 />
-                                                            </Button>
-                                                        </div>
+                                                        {hostUndo && (
+                                                            <div className="flex rounded-md bg-card shadow-md">
+                                                                <Button
+                                                                    variant="outline"
+                                                                    size="icon-sm"
+                                                                    className="rounded-r-none"
+                                                                    disabled={!steps.undo}
+                                                                    onClick={undo}
+                                                                    title="Undo (Ctrl+Z)"
+                                                                    aria-label="Undo"
+                                                                >
+                                                                    <Undo2 />
+                                                                </Button>
+                                                                <Button
+                                                                    variant="outline"
+                                                                    size="icon-sm"
+                                                                    className="-ml-px rounded-l-none"
+                                                                    disabled={!steps.redo}
+                                                                    onClick={redo}
+                                                                    title="Redo (Ctrl+Y)"
+                                                                    aria-label="Redo"
+                                                                >
+                                                                    <Redo2 />
+                                                                </Button>
+                                                            </div>
+                                                        )}
                                                     </>
                                                 )}
                                             </div>

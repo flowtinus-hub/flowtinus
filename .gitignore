@@ -10,4 +10,5 @@ dist
 flowtinus.server/data.local*
 flowtinus.perf/results/*
 !flowtinus.perf/results/.gitkeep
+flowtinus.vscode/out
 .claude/

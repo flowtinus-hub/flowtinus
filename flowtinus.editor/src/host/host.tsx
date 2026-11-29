@@ -19,7 +19,9 @@ export type Capability =
     /** the branch picker, or the local server's HEAD */
     | 'git'
     /** Download and Upload of the flow as a file */
-    | 'download';
+    | 'download'
+    /** the canvas's own undo and redo (a host that keeps the file's history, VS Code, has its own) */
+    | 'undo';
 
 const ALL: ReadonlySet<Capability> = new Set([
     'navigate',
@@ -31,16 +33,41 @@ const ALL: ReadonlySet<Capability> = new Set([
     'calls',
     'git',
     'download',
+    'undo',
 ]);
+
+/** a host that keeps the flow's file itself (VS Code, in its text document): the draft is read from it and saved into it */
+export type HostDocument = {
+    /** the file is not valid now: the canvas keeps its last valid version, read-only */
+    readOnly: boolean;
+    /** the file changed outside the page (a text edit, an undo): the page reads it again at once; returns the unsubscribe */
+    onChange: (listener: () => void) => () => void;
+};
 
 const HostContext = createContext<ReadonlySet<Capability>>(ALL);
 
-export function HostProvider({ can, children }: { can: readonly Capability[]; children: ReactNode }) {
+const HostDocumentContext = createContext<HostDocument | null>(null);
+
+export function HostProvider({
+    can,
+    document = null,
+    children,
+}: {
+    can: readonly Capability[];
+    document?: HostDocument | null;
+    children: ReactNode;
+}) {
     const value = useMemo(() => new Set(can), [can]);
-    return <HostContext.Provider value={value}>{children}</HostContext.Provider>;
+    return (
+        <HostContext.Provider value={value}>
+            <HostDocumentContext.Provider value={document}>{children}</HostDocumentContext.Provider>
+        </HostContext.Provider>
+    );
 }
 
 export const useCan = (capability: Capability) => useContext(HostContext).has(capability);
+
+export const useHostDocument = () => useContext(HostDocumentContext);
 
 /** its children where the host offers `do`; the fallback (nothing by default) elsewhere */
 export function Can({ do: capability, fallback = null, children }: { do: Capability; fallback?: ReactNode; children: ReactNode }) {

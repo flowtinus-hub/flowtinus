@@ -15,6 +15,7 @@ COPY flowtinus.cli/package.json flowtinus.cli/
 COPY flowtinus.server/package.json flowtinus.server/
 COPY flowtinus.editor/package.json flowtinus.editor/
 COPY flowtinus.perf/package.json flowtinus.perf/
+COPY flowtinus.vscode/package.json flowtinus.vscode/
 RUN bun install --frozen-lockfile --production --filter '@flowtinus/server' --filter '@flowtinus/cli'
 
 # the code (.dockerignore keeps out node_modules, .env files, tests, the editor and the perf package)
