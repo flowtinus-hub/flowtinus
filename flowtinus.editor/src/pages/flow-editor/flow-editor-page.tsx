@@ -11,7 +11,7 @@ import { ThemeToggle } from '@/layout/theme-toggle';
 import { ProjectBreadcrumb } from '@/pages/project-flows/project-breadcrumb';
 import { ServerGate } from '@/components/server-gate';
 import { FlowActions } from './flow-actions';
-import { Can, useCan } from '@/host/host';
+import { Can, useCan, useHostDocument } from '@/host/host';
 import { FlowCallsPanel } from './flow-calls';
 import { SaveStatus } from './save-status';
 import { WorkerTagMenu } from './worker-tag-menu';
@@ -93,6 +93,8 @@ export function FlowEditorPage() {
     const hostRuns = useCan('run');
     const hostCalls = useCan('calls');
     const hostWorkers = useCan('workers');
+    const hostNavigate = useCan('navigate');
+    const hostReadOnly = Boolean(useHostDocument()?.readOnly);
     const offersBranch = hostGit && Boolean(current?.flow?.offersBranch) && !archived && canEdit && userHandle !== null;
     const [offering, setOffering] = useState<{ replay?: () => Promise<ApiResult<unknown>> } | null>(null);
     const [gitOn, setGitOn] = useState<boolean | null>(null);
@@ -481,7 +483,8 @@ export function FlowEditorPage() {
                         ))}
                     <SaveStatus
                         save={save}
-                        disk={local ? { onReload: reloadFromDisk, onSaveAsNew: saveAsNewFlow } : undefined}
+                        // saved as a new flow, the page goes to it: a host that cannot navigate offers only the reload
+                        disk={local ? { onReload: reloadFromDisk, ...(hostNavigate ? { onSaveAsNew: saveAsNewFlow } : {}) } : undefined}
                         archived={
                             archived
                                 ? {
@@ -515,7 +518,7 @@ export function FlowEditorPage() {
                             <div className="relative min-h-0 flex-1">
                                 <FlowCanvas
                                     exportRef={canvas}
-                                    readOnly={archived || onBranch}
+                                    readOnly={archived || onBranch || hostReadOnly}
                                     onHeldEdit={offersBranch ? holdEdit : undefined}
                                     onSave={setSave}
                                     onRunFrom={runFrom}
