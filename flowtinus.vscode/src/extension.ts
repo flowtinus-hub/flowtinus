@@ -3,7 +3,9 @@ import * as vscode from 'vscode';
 import { Diagnostics } from './diagnostics';
 import { FLOW_EDITOR, FlowEditorProvider } from './flow-editor';
 import { registerLanguage } from './language';
+import { registerNewCommands } from './new-files';
 import { registerRenames } from './rename';
+import { registerScripts } from './scripts';
 import { Trees } from './tree';
 
 // this many files changed on disk at once is a checkout, a pull or a merge: the tree is read again whole
@@ -136,6 +138,8 @@ export function activate(context: vscode.ExtensionContext): void {
         registerLanguage(trees),
         // a folder renamed reaches the watcher as the folder alone, not its files
         registerRenames(trees, rebuild),
+        registerNewCommands(trees),
+        registerScripts(trees),
         vscode.commands.registerCommand('flowtinus.reopenWithText', () =>
             vscode.commands.executeCommand('workbench.action.reopenTextEditor'),
         ),

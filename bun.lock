@@ -122,6 +122,7 @@
       "dependencies": {
         "@flowtinus/core": "workspace:*",
         "@flowtinus/editor": "workspace:*",
+        "@flowtinus/typescript-plugin": "file:./typescript-plugin",
         "yaml": "^2.9.1",
       },
       "devDependencies": {
@@ -1571,6 +1572,8 @@
     "enquirer/strip-ansi": ["strip-ansi@6.0.1", "", { "dependencies": { "ansi-regex": "^5.0.1" } }, "sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A=="],
 
     "express/content-type": ["content-type@2.1.0", "", {}, "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag=="],
+
+    "flowtinus-vscode/@flowtinus/typescript-plugin": ["@flowtinus/typescript-plugin@file:flowtinus.vscode/typescript-plugin", {}],
 
     "glob/minimatch": ["minimatch@9.0.9", "", { "dependencies": { "brace-expansion": "^2.0.2" } }, "sha512-OBwBN9AL4dqmETlpS2zasx+vTeWclWzkblfZk7KTA5j3jeOONz/tRCnZomUyvNg83wL5Zv9Ss6HMJXAgL8R2Yg=="],
 

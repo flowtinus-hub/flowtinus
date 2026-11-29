@@ -1,5 +1,6 @@
 import { useContext, type ReactNode } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, FileCode2 } from 'lucide-react';
+import { useOpenScript } from '@/host/host';
 import { DYNAMIC_TARGET, inputTypeRef, scriptFunctions, type ExportedFunction, type ExpressionField, type ScriptArgument } from '@flowtinus/core';
 import { useScriptContent } from '@/data/scripts/scripts-store';
 import { scriptByImport, useWorkspaceScripts } from '@/data/scripts/workspace-scripts';
@@ -30,6 +31,7 @@ export function ScriptFunctionPicker({ id, value, onChange }: { id: string; valu
     const missing = unlisted && workspace.status !== 'loading';
     // one chosen here (not by expression) opens its script in a new tab from the button beside it
     const open = chosen && !unlisted && value !== DYNAMIC_TARGET;
+    const openScript = useOpenScript();
     return (
         <div className="flex items-center gap-1">
             <select id={id} value={value} className={SELECT} onChange={event => onChange(event.target.value)}>
@@ -51,6 +53,17 @@ export function ScriptFunctionPicker({ id, value, onChange }: { id: string; valu
                     href={scriptPath(ws, chosenScript.projectId, chosenScript.path)}
                     label={`Open ${chosenScript.path} in a new tab`}
                 />
+            )}
+            {open && chosenScript && openScript && (
+                <button
+                    type="button"
+                    aria-label={`Open ${chosenScript.path}`}
+                    title={`Open ${chosenScript.path}`}
+                    onClick={() => openScript(chosenScript.importPath)}
+                    className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                >
+                    <FileCode2 className="size-4" aria-hidden />
+                </button>
             )}
         </div>
     );

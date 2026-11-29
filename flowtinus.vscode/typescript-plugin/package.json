@@ -1,0 +1,8 @@
+{
+  "name": "@flowtinus/typescript-plugin",
+  "description": "VS Code's TypeScript, in a flows repository: auto import writes @w/... paths, never relative ones.",
+  "private": true,
+  "version": "0.1.0",
+  "license": "UNLICENSED",
+  "main": "index.js"
+}

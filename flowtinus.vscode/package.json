@@ -53,6 +53,48 @@
         "command": "flowtinus.rename",
         "title": "Rename (Flowtinus)",
         "category": "Flowtinus"
+      },
+      {
+        "command": "flowtinus.newWorkspace",
+        "title": "New workspace",
+        "category": "Flowtinus"
+      },
+      {
+        "command": "flowtinus.newProject",
+        "title": "New project",
+        "category": "Flowtinus"
+      },
+      {
+        "command": "flowtinus.newFlow",
+        "title": "New flow",
+        "category": "Flowtinus"
+      },
+      {
+        "command": "flowtinus.newFolder",
+        "title": "New folder",
+        "category": "Flowtinus"
+      },
+      {
+        "command": "flowtinus.newScript",
+        "title": "New script",
+        "category": "Flowtinus"
+      },
+      {
+        "command": "flowtinus.newConnection",
+        "title": "New connection",
+        "category": "Flowtinus"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "flowtinus.new",
+        "label": "Flowtinus: New"
+      }
+    ],
+    "typescriptServerPlugins": [
+      {
+        "name": "@flowtinus/typescript-plugin",
+        "enableForWorkspaceTypeScriptVersions": true
       }
     ],
     "menus": {
@@ -61,6 +103,36 @@
           "command": "flowtinus.rename",
           "when": "resourceScheme == file",
           "group": "7_modification"
+        },
+        {
+          "submenu": "flowtinus.new",
+          "group": "2_workspace"
+        }
+      ],
+      "flowtinus.new": [
+        {
+          "command": "flowtinus.newWorkspace",
+          "group": "1_new@1"
+        },
+        {
+          "command": "flowtinus.newProject",
+          "group": "1_new@2"
+        },
+        {
+          "command": "flowtinus.newFlow",
+          "group": "1_new@3"
+        },
+        {
+          "command": "flowtinus.newFolder",
+          "group": "1_new@4"
+        },
+        {
+          "command": "flowtinus.newScript",
+          "group": "1_new@5"
+        },
+        {
+          "command": "flowtinus.newConnection",
+          "group": "1_new@6"
         }
       ],
       "editor/title": [
@@ -94,6 +166,7 @@
   "dependencies": {
     "@flowtinus/core": "workspace:*",
     "@flowtinus/editor": "workspace:*",
+    "@flowtinus/typescript-plugin": "file:./typescript-plugin",
     "yaml": "^2.9.1"
   },
   "devDependencies": {

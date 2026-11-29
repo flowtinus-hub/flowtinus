@@ -44,23 +44,32 @@ export type HostDocument = {
     onChange: (listener: () => void) => () => void;
 };
 
+/** a host that opens a project's script in its own editor (VS Code), by its import path (`@w/...`) */
+export type OpenScript = (importPath: string) => void;
+
 const HostContext = createContext<ReadonlySet<Capability>>(ALL);
 
 const HostDocumentContext = createContext<HostDocument | null>(null);
 
+const OpenScriptContext = createContext<OpenScript | null>(null);
+
 export function HostProvider({
     can,
     document = null,
+    openScript = null,
     children,
 }: {
     can: readonly Capability[];
     document?: HostDocument | null;
+    openScript?: OpenScript | null;
     children: ReactNode;
 }) {
     const value = useMemo(() => new Set(can), [can]);
     return (
         <HostContext.Provider value={value}>
-            <HostDocumentContext.Provider value={document}>{children}</HostDocumentContext.Provider>
+            <HostDocumentContext.Provider value={document}>
+                <OpenScriptContext.Provider value={openScript}>{children}</OpenScriptContext.Provider>
+            </HostDocumentContext.Provider>
         </HostContext.Provider>
     );
 }
@@ -68,6 +77,8 @@ export function HostProvider({
 export const useCan = (capability: Capability) => useContext(HostContext).has(capability);
 
 export const useHostDocument = () => useContext(HostDocumentContext);
+
+export const useOpenScript = () => useContext(OpenScriptContext);
 
 /** its children where the host offers `do`; the fallback (nothing by default) elsewhere */
 export function Can({ do: capability, fallback = null, children }: { do: Capability; fallback?: ReactNode; children: ReactNode }) {

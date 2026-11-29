@@ -17,7 +17,9 @@ export type FlowState = {
 export type ToExtension =
     | { type: 'api'; id: number; method: string; path: string; body: unknown }
     | { type: 'flushed' }
-    | { type: 'openText'; line: number | null };
+    | { type: 'openText'; line: number | null }
+    /** a Script Invoker's script, opened in VS Code's own editor */
+    | { type: 'openScript'; importPath: string };
 
 export type FromExtension =
     | { type: 'answer'; id: number; status: number; body: unknown }

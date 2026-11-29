@@ -105,6 +105,19 @@ function relativeImportTarget(workspace: string, from: string, specifier: string
     return entry.kind === 'script' && entry.workspace === workspace ? scriptImport(workspace, handleOf(entry.project), entry.path) : null;
 }
 
+/** a script's relative imports, each with the @w/... path of the script of its workspace it points at, or none */
+export function relativeScriptImports(path: string, text: string): { specifier: string; line: number; target: string | null }[] {
+    const entry = repoEntry(path);
+    if (entry.kind !== 'script') {
+        return [];
+    }
+    return relativeImports(text).map(({ specifier, line }) => ({
+        specifier,
+        line,
+        target: relativeImportTarget(entry.workspace, path, specifier),
+    }));
+}
+
 export function validateRepoFile(path: string, text: string, environment?: RepoEnvironment): RepoFileValidation {
     const entry = repoEntry(path);
     const errors: TreeIssue[] = [];
@@ -230,8 +243,7 @@ export function validateRepoFile(path: string, text: string, environment?: RepoE
         const script = scriptImport(entry.workspace, handleOf(entry.project), entry.path);
         facts.script = script;
         facts.references.imports = scriptLinks([{ path: script, content: text }]).map(link => link.to);
-        for (const { specifier, line } of relativeImports(text)) {
-            const target = relativeImportTarget(entry.workspace, path, specifier);
+        for (const { specifier, line, target } of relativeScriptImports(path, text)) {
             const instead = target
                 ? `"${target}"`
                 : `a script of this workspace by its ${scriptImport(entry.workspace, '<project>', '<path>')} path`;
