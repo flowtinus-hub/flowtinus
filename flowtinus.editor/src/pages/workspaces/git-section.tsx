@@ -873,9 +873,13 @@ function Issues({ tone, issues }: { tone: 'error' | 'warn'; issues: TreeIssue[] 
     return (
         <ul className="grid gap-1">
             {issues.map(issue => (
-                <li key={`${issue.path}:${issue.message}`}>
+                <li key={`${issue.path}:${issue.line}:${issue.message}`}>
                     <Check ok={tone === 'warn' ? 'warn' : false}>
-                        <span className="font-mono text-xs">{issue.path}</span> {issue.message}
+                        <span className="font-mono text-xs">
+                            {issue.path}
+                            {issue.line === undefined ? '' : `:${issue.line}`}
+                        </span>{' '}
+                        {issue.message}
                     </Check>
                 </li>
             ))}

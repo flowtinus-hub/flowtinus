@@ -596,8 +596,12 @@ function Checks({
                     <span className="grid gap-1">
                         {block.message}
                         {block.issues?.map(issue => (
-                            <span key={`${issue.path}:${issue.message}`} className="text-xs text-muted-foreground">
-                                <span className="font-mono">{issue.path}</span>: {issue.message}
+                            <span key={`${issue.path}:${issue.line}:${issue.message}`} className="text-xs text-muted-foreground">
+                                <span className="font-mono">
+                                    {issue.path}
+                                    {issue.line === undefined ? '' : `:${issue.line}`}
+                                </span>
+                                : {issue.message}
                             </span>
                         ))}
                     </span>
