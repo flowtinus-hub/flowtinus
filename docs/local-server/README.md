@@ -26,6 +26,28 @@ The api is on port 5190, as the editor expects: stop another Flowtinus server on
 `127.0.0.1`, so only your machine reaches it: its routes take the user from a header, with no login, and another
 machine on the network must not get an admin api.
 
+## Edit in VS Code
+
+The Flowtinus extension opens a flow file of your clone in the visual editor, shows the tree's problems and runs a flow
+on this local server.
+
+- Install it from the Flowtinus repo: `bun run vscode:install`. It builds the extension, packages it as a `.vsix` in
+  `flowtinus.vscode/dist` and installs it with `code --install-extension <file> --force`. With no `code` on PATH it
+  prints the `.vsix` path and the command to run (or use Install from VSIX in the Extensions view).
+- Update it the same way: after a pull of Flowtinus, `bun run vscode:install` again. Run asks for it when the extension
+  and the local server do not speak the same version.
+- Open the flows repo's folder in VS Code: a `*.flow.yaml` opens in the visual editor.
+
+The extension writes no `AGENTS.md`. For coding agents in the flows repo, add these lines to its `AGENTS.md`:
+
+```md
+## Flowtinus
+
+This repo holds Flowtinus flows. Read https://github.com/flowtinus-hub/flowtinus/blob/main/llms.txt first, and
+https://github.com/flowtinus-hub/flowtinus/blob/main/docs/flow-format.md#in-a-git-repository for the files of a tree
+(`workspace.yaml`, `project.yaml`, `*.flow.yaml`, connections and scripts).
+```
+
 ## What it does
 
 - `LOCAL_REPO=/repo`, with the clone bind-mounted there (`.git` included), makes the whole server local: it reports
