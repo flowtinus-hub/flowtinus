@@ -81,6 +81,7 @@ export * from './repo/local-server';
 export * from './repo/repo-files';
 export * from './repo/repo-layout';
 export * from './repo/repo-new';
+export * from './repo/repo-rename';
 export * from './repo/repo-schemas';
 export { retryAfterMs, retryDelayMs, RETRY_BASE_MS, type HttpRetry } from '#engine/http-retry';
 export * from './repo/repo-tree';
