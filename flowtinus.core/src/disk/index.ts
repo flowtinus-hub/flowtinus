@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { repoEntry } from '../repo/repo-layout';
+import { REPO_TSCONFIG, repoTsconfig } from '../repo/repo-tsconfig';
 
 export type Repository = { root: string; files: Record<string, string>; workspaces: string[] };
 
@@ -116,4 +117,44 @@ export function readRepository(folder: string): Repository {
         return entry.kind === 'workspace' ? [entry.workspace] : [];
     });
     return { root, files, workspaces };
+}
+
+export type TsconfigWrite = { ok: true; excluded: boolean } | { ok: false; refused: 'no workspace' | 'tracked' };
+
+/** writes repoTsconfig's files at the repository's root, listed in git's exclude file: never in .gitignore, never committed */
+export function writeRepoTsconfig(folder: string): TsconfigWrite {
+    const { root, files, workspaces } = readRepository(folder);
+    if (workspaces.length === 0) {
+        return { ok: false, refused: 'no workspace' };
+    }
+    const git = gitOutput(root, ['rev-parse', '--git-dir']).ok;
+    if (git && indexPaths(root).includes(REPO_TSCONFIG.config)) {
+        return { ok: false, refused: 'tracked' };
+    }
+    for (const [path, text] of Object.entries(repoTsconfig(files))) {
+        mkdirSync(dirname(join(root, path)), { recursive: true });
+        writeFileSync(join(root, path), text);
+    }
+    if (git) {
+        exclude(
+            root,
+            Object.values(REPO_TSCONFIG).map(path => `/${path}`),
+        );
+    }
+    return { ok: true, excluded: git };
+}
+
+// in a worktree .git is a file, and the exclude file is the main clone's: git says where it is
+function exclude(root: string, lines: string[]): void {
+    const where = gitOutput(root, ['rev-parse', '--git-path', 'info/exclude']);
+    if (!where.ok) {
+        throw new Error(`git: ${where.err}`);
+    }
+    const file = resolve(root, where.out.trim());
+    const text = readText(dirname(file), basename(file)) ?? '';
+    const missing = lines.filter(line => !text.split(/\r?\n/).includes(line));
+    if (missing.length > 0) {
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}${missing.join('\n')}\n`);
+    }
 }

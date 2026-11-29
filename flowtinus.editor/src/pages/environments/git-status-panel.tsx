@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CircleCheck, GitCommitHorizontal, LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { GIT_STATUS_CHANGED, reconcileNow, type GitCommitView, type GitStatus, type ReconcileOutcome } from '@/data/git/git-api';
+import { GIT_STATUS_CHANGED, reconcileNow, type GitCommitView, type GitStatus, type ReconcileOutcome, type TreeIssue } from '@/data/git/git-api';
 import { formatDateTime } from '@/lib/format';
 import { relativeTime } from '@/lib/relative-time';
 
@@ -20,8 +20,8 @@ function CommitLine({ commit }: { commit: GitCommitView }) {
     );
 }
 
-export function Issues({ issues, tone }: { issues: { path: string; message: string }[]; tone: 'error' | 'warn' }) {
-    const byFile = new Map<string, { path: string; message: string }[]>();
+export function Issues({ issues, tone }: { issues: TreeIssue[]; tone: 'error' | 'warn' }) {
+    const byFile = new Map<string, TreeIssue[]>();
     for (const issue of issues) {
         byFile.set(issue.path, [...(byFile.get(issue.path) ?? []), issue]);
     }
@@ -31,7 +31,7 @@ export function Issues({ issues, tone }: { issues: { path: string; message: stri
                 <li key={path} className="grid">
                     <span className="font-mono">{path}</span>
                     {found.map(f => (
-                        <span key={f.message}>{f.message}</span>
+                        <span key={`${f.line}:${f.message}`}>{f.line === undefined ? f.message : `Line ${f.line}: ${f.message}`}</span>
                     ))}
                 </li>
             ))}

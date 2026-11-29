@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { connectionsPath, flowPath, secretsPath } from '@/app/paths';
 import { OpenInNewTab } from './open-in-new-tab';
 import { defaultShare, readShares, rememberShares, resize, shareColumn } from './column-widths';
+import { useCan } from '@/host/host';
 import { cn } from '@/lib/utils';
 import { useProjectResources } from './project-resources';
 import { ExpressionBox } from './expression-box';
@@ -573,6 +574,10 @@ function GridSetting(props: {
 }
 
 function NewLink({ href, children }: { href: string; children: ReactNode }) {
+    if (!useCan('navigate')) {
+        return null;
+    }
+
     return (
         <a href={href} target="_blank" rel="noreferrer" className="flex shrink-0 items-center gap-1 text-xs text-primary hover:underline">
             <Plus className="size-3" aria-hidden />

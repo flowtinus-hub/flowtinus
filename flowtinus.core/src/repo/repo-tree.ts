@@ -5,7 +5,7 @@ import { toExecutableFlow } from '../flows/flow-file';
 import { flowResources } from '../flows/flow-resources';
 import { fileNameIssue, nameKey, REPO_PATH_MAX, type NameKind } from '../names/file-name';
 import { handleOf, handleTakenMessage } from '../names/handle';
-import { scriptImport, scriptPathIssue } from '../scripts/script-path';
+import { relativeImports, scriptImport, scriptPathIssue } from '../scripts/script-path';
 import { cronError, type TriggerKind } from '../triggers/triggers';
 import { flowCalls, flowScriptUses, scriptLinks } from '../validation/flow-dependencies';
 import { connectionFromYaml, isRepoId, projectFromYaml, repoFlowFromYaml, workspaceFromYaml, type RepoFileResult, type RepoFlow } from './repo-files';
@@ -22,7 +22,7 @@ export type WorkspaceTree = {
     archivedProjects?: string[];
 };
 
-export type TreeIssue = { path: string; message: string };
+export type TreeIssue = { path: string; message: string; line?: number };
 
 export type TreeValidation = { errors: TreeIssue[]; warnings: TreeIssue[] };
 
@@ -88,6 +88,21 @@ export function hasComment(text: string): boolean {
         return undefined;
     });
     return found;
+}
+
+function relativeImportTarget(workspace: string, from: string, specifier: string): string | null {
+    const parts = from.split('/').slice(0, -1);
+    for (const part of specifier.replace(/\.(ts|js)$/, '').split('/')) {
+        if (part === '..') {
+            if (parts.pop() === undefined) {
+                return null;
+            }
+        } else if (part !== '.') {
+            parts.push(part);
+        }
+    }
+    const entry = repoEntry(`${parts.join('/')}.ts`);
+    return entry.kind === 'script' && entry.workspace === workspace ? scriptImport(workspace, handleOf(entry.project), entry.path) : null;
 }
 
 export function validateRepoFile(path: string, text: string, environment?: RepoEnvironment): RepoFileValidation {
@@ -215,6 +230,17 @@ export function validateRepoFile(path: string, text: string, environment?: RepoE
         const script = scriptImport(entry.workspace, handleOf(entry.project), entry.path);
         facts.script = script;
         facts.references.imports = scriptLinks([{ path: script, content: text }]).map(link => link.to);
+        for (const { specifier, line } of relativeImports(text)) {
+            const target = relativeImportTarget(entry.workspace, path, specifier);
+            const instead = target
+                ? `"${target}"`
+                : `a script of this workspace by its ${scriptImport(entry.workspace, '<project>', '<path>')} path`;
+            errors.push({
+                path,
+                line,
+                message: `It imports "${specifier}" by a relative path, which fails when the script runs: import ${instead} instead.`,
+            });
+        }
     } else if (entry.kind === 'scriptFolder') {
         checkScriptPath(entry.path);
     } else if (entry.kind === 'unknown') {
