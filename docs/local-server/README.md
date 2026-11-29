@@ -22,7 +22,9 @@ stays yours: you branch, commit, push and open pull requests yourself.
 `.gitignore` if it is not meant for the others. `docker compose down` stops it; `docker compose down -v` also deletes
 its Postgres.
 
-The api is on port 5190, as the editor expects: stop another Flowtinus server on that port first.
+The api is on port 5190, as the editor expects: stop another Flowtinus server on that port first. It listens only on
+`127.0.0.1`, so only your machine reaches it: its routes take the user from a header, with no login, and another
+machine on the network must not get an admin api.
 
 ## What it does
 
