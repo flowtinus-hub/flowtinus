@@ -393,8 +393,8 @@ describe('errors, which refuse the tree', () => {
                 [load]: repoFlowToYaml(LOAD_ORDERS, { webhooks: [{ ...HOOK, id: EVERY_HOUR.id }] }),
             }),
         ).toEqual([
-            { path: NOTIFY_PATH, message: `The schedule id "${EVERY_HOUR.id}" is also in ${load}.` },
             { path: NOTIFY_PATH, message: 'The schedule id "daily" is not a UUID in lower case.' },
+            { path: NOTIFY_PATH, message: `The schedule id "${EVERY_HOUR.id}" is also in ${load}.` },
         ]);
         expect(
             errorsOf({ [NOTIFY_PATH]: repoFlowToYaml(NOTIFY, { schedules: [EVERY_HOUR], webhooks: [{ ...HOOK, id: EVERY_HOUR.id }] }) }),
