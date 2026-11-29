@@ -14,8 +14,8 @@ import { HostProvider, type Capability, type HostDocument } from '@/host/host';
 import '@/index.css';
 import type { FileError, FlowState } from '../messages';
 
-// Run, the runs, the Calls list and the pins are the local server's: none until the extension speaks to it
-const CAN: readonly Capability[] = [];
+// Run, the runs, the Calls list and the pins go to the local server, through the extension
+const CAN: readonly Capability[] = ['run', 'calls'];
 
 const initial = JSON.parse(document.getElementById('flow-state')!.textContent!) as FlowState;
 
