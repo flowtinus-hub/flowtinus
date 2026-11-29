@@ -22,7 +22,7 @@ import { gitOptions, isGitOn, type GitOptions } from '#features/git/git-config';
 import { hookWorkspace } from '#features/git/git-hook';
 import { GitPoller } from '#features/git/git-poller';
 import { DiskPoller } from '#features/git/disk-poller';
-import { refuseOnLocalServer } from '#features/git/local-server';
+import { localClone, refuseOnLocalServer } from '#features/git/local-server';
 import { UseCaseFailure } from '#shared/use-cases/use-case-failure';
 import { jsonBody } from './routes/request-input';
 import { CreateWorkspaceHandler, GetMeHandler, ListWorkspacesHandler } from '#features/workspaces/workspaces-handlers';
@@ -37,8 +37,6 @@ export function createApp(db: Database, environment: string, keyring?: Keyring, 
     if (logger) {
         app.use('*', accessLog(logger));
     }
-
-    app.get('/health', c => c.json({ ok: true, environment }));
 
     // a webhook's address, called by other systems: outside the editor's api (no user), its token says who may call
     app.all('/wh/:id', async c => {
@@ -56,6 +54,8 @@ export function createApp(db: Database, environment: string, keyring?: Keyring, 
     const gitConfig = gitOptions(environment, git);
     const gitPoller = new GitPoller(db, gitConfig, keyring, logger);
     const diskPoller = gitConfig.localRepo ? new DiskPoller(db, gitConfig, gitConfig.localRepo, keyring, logger) : null;
+
+    app.get('/health', c => c.json({ ok: true, environment, ...(gitConfig.localRepo ? localClone(gitConfig.localRepo) : {}) }));
 
     // the workspace's git webhook, for the git provider: its token says who may call; the payload is ignored
     app.post('/git/hook/:workspace/:token', async c => {
