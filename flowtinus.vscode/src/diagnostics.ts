@@ -4,6 +4,9 @@ import type { Trees } from './tree';
 
 const VALIDATE_AFTER_MS = 300;
 
+// a rename made outside VS Code is not rewritten: flowtinus mv rewrites it after the fact
+const RENAMED_OUTSIDE_HINT = ' If it was renamed outside VS Code, run flowtinus mv <old path> <new path> to rewrite what names it.';
+
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
@@ -53,7 +56,11 @@ export class Diagnostics implements vscode.Disposable {
             const add = (issue: TreeIssue, severity: vscode.DiagnosticSeverity) => {
                 const fsPath = tree.fsPath(issue.path);
                 const line = issueLine(issue, tree.text(issue.path));
-                const diagnostic = new vscode.Diagnostic(new vscode.Range(line, 0, line, Number.MAX_SAFE_INTEGER), issue.message, severity);
+                const diagnostic = new vscode.Diagnostic(
+                    new vscode.Range(line, 0, line, Number.MAX_SAFE_INTEGER),
+                    issue.message.endsWith('which is not in the workspace.') ? issue.message + RENAMED_OUTSIDE_HINT : issue.message,
+                    severity,
+                );
                 diagnostic.source = 'flowtinus';
                 byFile.set(fsPath, [...(byFile.get(fsPath) ?? []), diagnostic]);
             };

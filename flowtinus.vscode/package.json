@@ -48,9 +48,21 @@
         "title": "Open in the visual editor",
         "category": "Flowtinus",
         "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "flowtinus.rename",
+        "title": "Rename (Flowtinus)",
+        "category": "Flowtinus"
       }
     ],
     "menus": {
+      "explorer/context": [
+        {
+          "command": "flowtinus.rename",
+          "when": "resourceScheme == file",
+          "group": "7_modification"
+        }
+      ],
       "editor/title": [
         {
           "command": "flowtinus.reopenWithText",
