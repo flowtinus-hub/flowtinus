@@ -3,8 +3,9 @@ import { parse } from 'yaml';
 import * as vscode from 'vscode';
 import { repoEntry, repoFlowFromYaml, repoFlowToYaml, unknownKeyErrors, type FlowFile, type RepoFlow } from '@flowtinus/core';
 import { flowDto, ok, projectIdOf, refused, treeAnswer, type Answer } from './api';
+import { callLocalServer, runBlocked, saveTree, showRefusal } from './local-server';
 import type { FileError, FlowState, FromExtension, ToExtension } from './messages';
-import type { Trees } from './tree';
+import type { RepoTree, Trees } from './tree';
 
 export const FLOW_EDITOR = 'flowtinus.flow';
 
@@ -13,11 +14,23 @@ const FLUSH_MS = 1_000;
 
 const revisionOf = (text: string) => createHash('sha1').update(text).digest('hex');
 
-const LOCAL_SERVER_ONLY = refused(
-    501,
-    'unavailable',
-    'Run, the runs, the Calls list and the pins are the local server’s: not available in VS Code yet.',
-);
+const UNAVAILABLE = refused(501, 'unavailable', 'This is not available in VS Code.');
+
+// the run's progress is asked for every half second instead (the page does so when this stream fails)
+const NO_STREAM = refused(501, 'unavailable', 'The run is followed by asking for it.');
+
+const NO_LOCAL_SERVER = refused(503, 'unavailable', 'The local server is not running.');
+
+/** the local server's answer; with none, `none` */
+async function fromLocalServer(method: string, path: string, body: unknown, none: Answer = NO_LOCAL_SERVER): Promise<Answer> {
+    const answer = await callLocalServer(method, path, body);
+    if (!answer) {
+        return none;
+    }
+    // an answer with no error of ours would put the page offline
+    const error = (answer.body as { error?: { code?: unknown } } | undefined)?.error;
+    return answer.status >= 400 && !error?.code ? refused(answer.status, 'http', `The local server answered ${answer.status}.`) : answer;
+}
 
 const lineOf = (message: string) => {
     const match = /at line (\d+)/.exec(message);
@@ -256,13 +269,49 @@ class FlowPanel {
         if (route === own && method === 'GET' && at) {
             return ok(flowDto({ id: state.flowId, projectId: state.projectId, folders: at.entry.folders, name: at.entry.name }));
         }
+        if (route === `${own}/runs` && method === 'POST' && at) {
+            return this.run(at.tree, path, body);
+        }
+        if (/^\/runs\/[^/]+\/events$/.test(route)) {
+            return NO_STREAM;
+        }
+        if (
+            (/^\/runs\/[^/]+$/.test(route) && method === 'GET') ||
+            (/^\/runs\/[^/]+\/cancel$/.test(route) && method === 'POST') ||
+            (route === `${own}/last-run` && method === 'GET') ||
+            (route.startsWith(`${own}/pins/`) && (method === 'PUT' || method === 'DELETE')) ||
+            (/^\/w\/[^/]+\/projects\/[^/]+\/calls$/.test(route) && method === 'GET')
+        ) {
+            return fromLocalServer(method, path, body);
+        }
         if (route === `${own}/pins` && method === 'GET') {
-            return ok({ pins: {} });
+            // the canvas does not open without its pins: none when the local server is not running or has not read
+            // this flow yet (it reads the disk at its next scan or Run)
+            return fromLocalServer(method, path, body).then(answer => (answer.status === 200 ? answer : ok({ pins: {} })));
         }
         if (/^\/w\/[^/]+\/(secrets|variables)$/.test(route) && method === 'GET') {
-            return ok({ items: [] });
+            return fromLocalServer(method, path, body, ok({ items: [] }));
         }
-        return (at && treeAnswer(at.tree, method, path)) ?? LOCAL_SERVER_ONLY;
+        return (at && treeAnswer(at.tree, method, path)) ?? UNAVAILABLE;
+    }
+
+    /** a test run on the local server, of the tree as saved: only when that server serves this clone */
+    private async run(tree: RepoTree, path: string, body: unknown): Promise<Answer> {
+        const blocked = await runBlocked(tree);
+        if (blocked) {
+            return refused(409, 'run-off', blocked);
+        }
+        const unsaved = await saveTree(tree);
+        if (unsaved) {
+            return unsaved;
+        }
+        const answer = await fromLocalServer('POST', path, body);
+        // the local server reconciles the disk first: a tree that is not valid is its only conflict
+        const error = (answer.body as { error?: { code?: string; message?: string } } | undefined)?.error;
+        if (error?.code === 'conflict' && error.message) {
+            showRefusal(error.message);
+        }
+        return answer;
     }
 
     private draft(): Answer {

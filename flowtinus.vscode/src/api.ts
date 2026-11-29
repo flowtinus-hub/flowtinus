@@ -16,7 +16,7 @@ export const refused = (status: number, code: string, message: string): Answer =
 export const notFound = (what: string) => refused(404, 'not-found', `${what} is not in the tree.`);
 
 // the local server's seeded admin (flowtinus.server/shared/database/seed-dev.ts), as the web editor's mock user
-const ADMIN = { id: '00000000-0000-4000-8000-000000000002', name: 'Dev', email: 'dev@example.com', handle: 'dev' };
+export const ADMIN = { id: '00000000-0000-4000-8000-000000000002', name: 'Dev', email: 'dev@example.com', handle: 'dev' };
 
 // files have no dates the page needs: the same one for all
 const EPOCH = new Date(0).toISOString();

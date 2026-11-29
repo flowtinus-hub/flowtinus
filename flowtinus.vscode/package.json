@@ -14,6 +14,16 @@
     "workspaceContains:**/workspace.yaml"
   ],
   "contributes": {
+    "configuration": {
+      "title": "Flowtinus",
+      "properties": {
+        "flowtinus.localServer": {
+          "type": "string",
+          "default": "http://localhost:5190",
+          "description": "The address of the local server on this clone: Run, the runs, the Calls list and the pins go to it."
+        }
+      }
+    },
     "customEditors": [
       {
         "viewType": "flowtinus.flow",
