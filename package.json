@@ -21,6 +21,7 @@
     "start": "bun scripts/dev.ts",
     "editor": "bun run --cwd=flowtinus.editor dev",
     "vscode": "bun flowtinus.vscode/scripts/dev.ts",
+    "vscode:install": "bun flowtinus.vscode/scripts/install.ts",
     "test": "bun scripts/test.ts",
     "test:all": "bun scripts/test.ts --all",
     "typecheck": "bun run --cwd=flowtinus.core typecheck && bun run --cwd=flowtinus.cli typecheck && bun run --cwd=flowtinus.server typecheck && bun run --cwd=flowtinus.editor typecheck && bun run --cwd=flowtinus.perf typecheck && bun run --cwd=flowtinus.vscode typecheck",
