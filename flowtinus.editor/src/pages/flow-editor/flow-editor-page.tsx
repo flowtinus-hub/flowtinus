@@ -11,6 +11,7 @@ import { ThemeToggle } from '@/layout/theme-toggle';
 import { ProjectBreadcrumb } from '@/pages/project-flows/project-breadcrumb';
 import { ServerGate } from '@/components/server-gate';
 import { FlowActions } from './flow-actions';
+import { Can, useCan } from '@/host/host';
 import { FlowCallsPanel } from './flow-calls';
 import { SaveStatus } from './save-status';
 import { WorkerTagMenu } from './worker-tag-menu';
@@ -88,13 +89,20 @@ export function FlowEditorPage() {
     const { state: me } = useMe();
     const { canEdit } = useWorkspace();
     const userHandle = me.status === 'ready' ? me.me.handle : null;
-    const offersBranch = Boolean(current?.flow?.offersBranch) && !archived && canEdit && userHandle !== null;
+    const hostGit = useCan('git');
+    const hostRuns = useCan('run');
+    const hostCalls = useCan('calls');
+    const hostWorkers = useCan('workers');
+    const offersBranch = hostGit && Boolean(current?.flow?.offersBranch) && !archived && canEdit && userHandle !== null;
     const [offering, setOffering] = useState<{ replay?: () => Promise<ApiResult<unknown>> } | null>(null);
     const [gitOn, setGitOn] = useState<boolean | null>(null);
     useEffect(() => {
+        if (!hostGit) {
+            return;
+        }
         // a local server's tree comes from files as a commit's does: its triggers are in the flow's file
         void getGitStatus(ws).then(result => setGitOn(result.ok ? result.value.on || result.value.disk !== undefined : false));
-    }, [ws]);
+    }, [ws, hostGit]);
     const offerBranch = useCallback((replay: () => Promise<ApiResult<unknown>>) => setOffering({ replay }), []);
     const [environmentBranch, setEnvironmentBranch] = useState('');
     useEffect(() => {
@@ -236,6 +244,9 @@ export function FlowEditorPage() {
     }
 
     useEffect(() => {
+        if (!hostRuns) {
+            return;
+        }
         let gone = false;
         void getLastRun(flowId).then(answer => {
             if (gone || !answer.ok) {
@@ -250,7 +261,7 @@ export function FlowEditorPage() {
         return () => {
             gone = true;
         };
-    }, [flowId]);
+    }, [flowId, hostRuns]);
     // fromNodeId: Run from here (that component and what follows it, from what reached it in the last run)
     const execute = async (kind: 'test' | 'real', fromNodeId?: string): Promise<ApiResult<unknown>> => {
         if (!current?.flow || running) {
@@ -352,9 +363,9 @@ export function FlowEditorPage() {
 
         const writers = writingComponents(canvasToFlowFile({ id: current.flow.id, name: current.flow.name }, now.nodes, now.edges));
         // on an environment that only takes pull requests, the draft is not what its branch holds: said before it runs
-        const git = await getGitStatus(ws);
+        const git = hostGit ? await getGitStatus(ws) : null;
         const notice =
-            git.ok && git.value.on && git.value.mode !== 'direct'
+            git?.ok && git.value.on && git.value.mode !== 'direct'
                 ? ` The draft is not on ${git.value.branch ?? "the environment's branch"}: this environment only takes pull requests, so what runs is a draft no commit holds.`
                 : '';
         setConfirm({
@@ -392,7 +403,7 @@ export function FlowEditorPage() {
     const runFrom = useCallback((nodeId: string) => void executeRef.current('test', nodeId), []);
     // Ctrl+Enter (Cmd on a Mac): a test run, as the top bar's Run, when Run can be clicked; not while typing in a field or in
     // a window or dialog
-    const canRun = Boolean(current?.flow && !archived && !gone && connection.state === 'online');
+    const canRun = Boolean(hostRuns && current?.flow && !archived && !gone && connection.state === 'online');
     const testRun = useRef(() => {});
     useEffect(() => {
         testRun.current = () => canRun && run('test');
@@ -447,7 +458,7 @@ export function FlowEditorPage() {
                     project={project.status === 'ready' ? project.project : null}
                     folders={current?.folders}
                     flowName={flowName}
-                    after={local ? <LocalHeadMark handle={ws} /> : <BranchPicker handle={ws} />}
+                    after={<Can do="git">{local ? <LocalHeadMark handle={ws} /> : <BranchPicker handle={ws} />}</Can>}
                 />
                 <div className="ml-auto flex shrink-0 items-center gap-1">
                     {onBranch &&
@@ -514,6 +525,7 @@ export function FlowEditorPage() {
                                     onScriptUses={setOwnScripts}
                                     onToggleCalls={() => setCallsOpen(open => !open)}
                                     toolsBefore={
+                                        hostCalls &&
                                         current?.flow && (
                                             // this flow's calls as the canvas has them now
                                             <FlowCallsPanel
@@ -528,6 +540,7 @@ export function FlowEditorPage() {
                                         )
                                     }
                                     tools={
+                                        hostWorkers &&
                                         current?.flow && (
                                             // which workers run it, before Arrange
                                             <WorkerTagMenu
@@ -544,6 +557,7 @@ export function FlowEditorPage() {
                                         (onWorkBranch || gitOn ? (
                                             <>
                                                 {onWorkBranch ? (
+                                                    hostGit &&
                                                     !onBranch && (
                                                         <BranchCommitMenu
                                                             flowId={flowId}
@@ -553,6 +567,30 @@ export function FlowEditorPage() {
                                                         />
                                                     )
                                                 ) : (
+                                                    <Can do="deploy">
+                                                        <DeployMenu
+                                                            flowId={flowId}
+                                                            workspace={ws}
+                                                            environment={connection.state === 'online' ? connection.environment : ''}
+                                                            disabled={archived || gone || connection.state !== 'online'}
+                                                            draftNow={draftNow}
+                                                            saveMark={save?.state}
+                                                            flush={async () => (save ? save.flush() : 'not-saved')}
+                                                            onDraftReplaced={() => save?.reload()}
+                                                            confirm={setConfirm}
+                                                            onDeployed={setDeployedVersion}
+                                                        />
+                                                    </Can>
+                                                )}
+                                                <Can do="triggers">
+                                                    <GitSchedulesMenu {...triggerWindows} />
+                                                    <GitWebhooksMenu {...triggerWindows} />
+                                                </Can>
+                                            </>
+                                        ) : (
+                                            // after Group: Deploy, and the schedules of the deployed version
+                                            <>
+                                                <Can do="deploy">
                                                     <DeployMenu
                                                         flowId={flowId}
                                                         workspace={ws}
@@ -565,37 +603,21 @@ export function FlowEditorPage() {
                                                         confirm={setConfirm}
                                                         onDeployed={setDeployedVersion}
                                                     />
-                                                )}
-                                                <GitSchedulesMenu {...triggerWindows} />
-                                                <GitWebhooksMenu {...triggerWindows} />
-                                            </>
-                                        ) : (
-                                            // after Group: Deploy, and the schedules of the deployed version
-                                            <>
-                                                <DeployMenu
-                                                    flowId={flowId}
-                                                    workspace={ws}
-                                                    environment={connection.state === 'online' ? connection.environment : ''}
-                                                    disabled={archived || gone || connection.state !== 'online'}
-                                                    draftNow={draftNow}
-                                                    saveMark={save?.state}
-                                                    flush={async () => (save ? save.flush() : 'not-saved')}
-                                                    onDraftReplaced={() => save?.reload()}
-                                                    confirm={setConfirm}
-                                                    onDeployed={setDeployedVersion}
-                                                />
-                                                <SchedulesMenu
-                                                    flowId={flowId}
-                                                    deployed={deployedVersion?.flowId === flowId ? deployedVersion : null}
-                                                    disabled={archived || gone || connection.state !== 'online'}
-                                                    confirm={setConfirm}
-                                                />
-                                                <WebhooksMenu
-                                                    flowId={flowId}
-                                                    deployed={deployedVersion?.flowId === flowId ? deployedVersion : null}
-                                                    disabled={archived || gone || connection.state !== 'online'}
-                                                    confirm={setConfirm}
-                                                />
+                                                </Can>
+                                                <Can do="triggers">
+                                                    <SchedulesMenu
+                                                        flowId={flowId}
+                                                        deployed={deployedVersion?.flowId === flowId ? deployedVersion : null}
+                                                        disabled={archived || gone || connection.state !== 'online'}
+                                                        confirm={setConfirm}
+                                                    />
+                                                    <WebhooksMenu
+                                                        flowId={flowId}
+                                                        deployed={deployedVersion?.flowId === flowId ? deployedVersion : null}
+                                                        disabled={archived || gone || connection.state !== 'online'}
+                                                        confirm={setConfirm}
+                                                    />
+                                                </Can>
                                             </>
                                         ))
                                     }

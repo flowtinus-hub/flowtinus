@@ -1,7 +1,12 @@
 import { ExternalLink } from 'lucide-react';
+import { useCan } from '@/host/host';
 
 /** a small button beside a picker: opens what it chose (a flow, a script) in a new tab, so this flow stays as it is */
 export function OpenInNewTab({ href, label }: { href: string; label: string }) {
+    if (!useCan('navigate')) {
+        return null;
+    }
+
     return (
         <a
             href={href}
