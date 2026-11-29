@@ -36,6 +36,8 @@ function followVsCodeTheme() {
     new MutationObserver(apply).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 }
 
+const openScript = (importPath: string) => toExtension({ type: 'openScript', importPath });
+
 const changeListeners = new Set<() => void>();
 const onChange = (listener: () => void) => {
     changeListeners.add(listener);
@@ -122,7 +124,7 @@ function Webview() {
         [],
     );
     return (
-        <HostProvider can={CAN} document={hostDocument}>
+        <HostProvider can={CAN} document={hostDocument} openScript={openScript}>
             <RouterProvider router={router} />
             {state.errors.length > 0 && <Banner errors={state.errors} />}
         </HostProvider>

@@ -5,6 +5,7 @@ import { repoEntry, repoFlowFromYaml, repoFlowToYaml, unknownKeyErrors, type Flo
 import { flowDto, ok, projectIdOf, refused, treeAnswer, type Answer } from './api';
 import { callLocalServer, runBlocked, saveTree, showRefusal } from './local-server';
 import type { FileError, FlowState, FromExtension, ToExtension } from './messages';
+import { openScript } from './scripts';
 import type { RepoTree, Trees } from './tree';
 
 export const FLOW_EDITOR = 'flowtinus.flow';
@@ -251,6 +252,11 @@ class FlowPanel {
                 viewColumn: vscode.ViewColumn.Beside,
                 selection: new vscode.Range(line, 0, line, 0),
             });
+            return;
+        }
+        if (message.type === 'openScript') {
+            const at = this.place();
+            void openScript(at?.tree, message.importPath);
             return;
         }
         void Promise.resolve(this.answer(message.method, message.path, message.body)).then(({ status, body }) =>

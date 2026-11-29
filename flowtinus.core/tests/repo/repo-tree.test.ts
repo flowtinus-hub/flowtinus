@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { GITATTRIBUTES, connectionToYaml, isRepoId, projectToYaml, repoFlowToYaml, validateWorkspaceTree, workspaceToYaml, type FlowFile, type FlowFileNode } from '../../src/index';
+import { GITATTRIBUTES, connectionToYaml, isRepoId, projectToYaml, relativeScriptImports, repoFlowToYaml, validateWorkspaceTree, workspaceToYaml, type FlowFile, type FlowFileNode } from '../../src/index';
 
 const at = (x: number) => ({ x, y: 0 });
 
@@ -263,6 +263,20 @@ describe('errors, which refuse the tree', () => {
                 line: 6,
                 message: `${relative('../../flows/y')} a script of this workspace by its @w/acme/<project>/scripts/<path> path instead.`,
             },
+        ]);
+    });
+
+    test("a script's relative imports, each with the @w/... path it points at (none outside the workspace's scripts)", () => {
+        const code = [
+            "import { total } from '@w/acme/sales/scripts/lib/totals';",
+            "import { round } from './round';",
+            "const rates = await import('../../../Billing Ops/scripts/rates');",
+            "import { y } from '../../flows/y';",
+        ].join('\n');
+        expect(relativeScriptImports('acme/projects/Sales/scripts/lib/tax.ts', code)).toEqual([
+            { specifier: './round', line: 2, target: '@w/acme/sales/scripts/lib/round' },
+            { specifier: '../../../Billing Ops/scripts/rates', line: 3, target: '@w/acme/billing-ops/scripts/rates' },
+            { specifier: '../../flows/y', line: 4, target: null },
         ]);
     });
 
