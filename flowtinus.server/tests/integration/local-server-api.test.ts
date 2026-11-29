@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -108,6 +108,32 @@ describe('a local server: LOCAL reported, the git section read-only, and what be
         } finally {
             git(repo, 'checkout', '--quiet', 'main');
         }
+    });
+
+    test('/health counts a workspace by its workspace.yaml on the disk: one deleted from the working tree is gone', async () => {
+        const repo = join(dir, 'flows');
+        rmSync(join(repo, 'billing', 'workspace.yaml'));
+        try {
+            expect(await (await local.request('/health')).json()).toMatchObject({ workspaces: ['sales'] });
+        } finally {
+            git(repo, 'checkout', '--quiet', '--', 'billing/workspace.yaml');
+        }
+    });
+
+    test('/health still answers when the clone cannot be read, with no workspace', async () => {
+        const lost = createApp(db, 'LOCAL', undefined, undefined, {
+            git: { clonesDir: join(dir, 'clones'), localRepo: join(dir, 'gone') },
+        });
+        const response = await lost.request('/health');
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({
+            ok: true,
+            environment: 'LOCAL',
+            contract: EXTENSION_CONTRACT_VERSION,
+            workspaces: [],
+            branch: null,
+            commit: null,
+        });
     });
 
     test('a server that is not local reports no clone', async () => {

@@ -1,11 +1,5 @@
-import { handleOf, LOCAL_ENVIRONMENT, projectFromYaml, scriptExports, scriptImport } from '@flowtinus/core';
+import { handleOf, LOCAL_ENVIRONMENT, projectFromYaml, repoPath, scriptExports, scriptImport } from '@flowtinus/core';
 import type { RepoTree } from './tree';
-
-/*
- * The /api calls the page makes that the tree answers (the rest of the tree: the flow's metadata, projects and their
- * contents, connections, scripts), and the local host's own (/health, /me). The open flow's draft is its document's
- * (flow-editor.ts); Run, the runs, the Calls list and the pins are the local server's.
- */
 
 export type Answer = { status: number; body: unknown };
 
@@ -15,16 +9,12 @@ export const refused = (status: number, code: string, message: string): Answer =
 
 export const notFound = (what: string) => refused(404, 'not-found', `${what} is not in the tree.`);
 
-// the local server's seeded admin (flowtinus.server/shared/database/seed-dev.ts), as the web editor's mock user
 export const ADMIN = { id: '00000000-0000-4000-8000-000000000002', name: 'Dev', email: 'dev@example.com', handle: 'dev' };
 
-// files have no dates the page needs: the same one for all
 const EPOCH = new Date(0).toISOString();
 
-/** a folder of a project's flows: its path under flows/ is its id */
 const folderId = (folders: string[]) => (folders.length ? folders.join('/') : null);
 
-/** a project's id is in its project.yaml; one without stands for itself by its folder's name */
 export const projectIdOf = (tree: RepoTree, workspace: string, project: string) => tree.projectId(workspace, project) ?? project;
 
 function projectFolder(tree: RepoTree, workspace: string, id: string): string | undefined {
@@ -47,7 +37,7 @@ export const flowDto = (flow: { id: string; projectId: string; folders: string[]
 });
 
 function projectDto(tree: RepoTree, workspace: string, project: string) {
-    const read = projectFromYaml(tree.text(`${workspace}/projects/${project}/project.yaml`) ?? '');
+    const read = projectFromYaml(tree.text(repoPath.project(workspace, project)) ?? '');
     return {
         id: projectIdOf(tree, workspace, project),
         name: project,
@@ -109,7 +99,6 @@ function scripts(tree: RepoTree, workspace: string) {
     return { projects: [...projects.values()].sort((a, b) => a.name.localeCompare(b.name)) };
 }
 
-/** what the tree answers, or undefined for a path it does not */
 export function treeAnswer(tree: RepoTree, method: string, path: string): Answer | undefined {
     const [route = '', query = ''] = path.split('?');
     const parts = route.split('/').filter(Boolean).map(decodeURIComponent);
@@ -127,24 +116,23 @@ export function treeAnswer(tree: RepoTree, method: string, path: string): Answer
     if (w !== 'w' || workspace === undefined || !tree.workspaces().includes(workspace)) {
         return undefined;
     }
-    const [area, id, more, ...after] = rest;
-    if (area === 'flows' && id !== undefined && more === undefined) {
+    const [area, id, subresource, ...deeper] = rest;
+    if (area === 'flows' && id !== undefined && subresource === undefined) {
         const flow = tree.find(workspace, id);
         return flow?.kind === 'flow'
             ? ok(flowDto({ ...flow, projectId: projectIdOf(tree, workspace, flow.project) }))
             : notFound(`The flow ${id}`);
     }
     if (area === 'projects' && id === undefined) {
-        // the active ones; a tree has no archived project
         const items = new URLSearchParams(query).get('status') === 'archived' ? [] : projectsOf(tree, workspace);
         return ok({ items });
     }
-    if (area === 'projects' && id !== undefined && after.length === 0 && (more === undefined || more === 'contents')) {
+    if (area === 'projects' && id !== undefined && deeper.length === 0 && (subresource === undefined || subresource === 'contents')) {
         const project = projectFolder(tree, workspace, id);
         if (project === undefined) {
             return notFound(`The project ${id}`);
         }
-        return ok(more === undefined ? projectDto(tree, workspace, project) : contents(tree, workspace, project));
+        return ok(subresource === undefined ? projectDto(tree, workspace, project) : contents(tree, workspace, project));
     }
     if (area === 'connections' && id === undefined) {
         const items = tree

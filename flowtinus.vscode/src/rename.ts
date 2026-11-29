@@ -1,6 +1,6 @@
 import { basename, dirname } from 'node:path';
 import * as vscode from 'vscode';
-import { nameKey, repoRename, WORKSPACE_RENAME_REFUSED, type RepoRename } from '@flowtinus/core';
+import { nameKey, repoEntry, repoPath, repoRename, WORKSPACE_RENAME_REFUSED, type RepoRename } from '@flowtinus/core';
 import { gitOutput } from '@flowtinus/core/disk';
 import { issueLine } from './diagnostics';
 import type { RepoTree, Trees } from './tree';
@@ -36,20 +36,23 @@ function spelled(tree: RepoTree, path: string): string {
     return known && nameKey(known.slice(0, path.length)) === key ? known.slice(0, path.length) : path;
 }
 
-const isProject = (rename: Rename) => /^[^/]+\/projects\/[^/]+$/.test(rename.from) && rename.tree.has(`${rename.from}/project.yaml`);
+function isProject({ tree, from }: Rename): boolean {
+    const entry = repoEntry(`${from}/project.yaml`);
+    return entry.kind === 'project' && tree.has(repoPath.project(entry.workspace, entry.project));
+}
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-async function projectApproved(rename: Rename, result: Done, explorer: boolean): Promise<boolean> {
-    const paths = result.edits.reduce((n, e) => n + e.replacements.length, 0);
+const rewriteSummary = (result: Done) =>
+    `${plural(
+        result.edits.reduce((n, e) => n + e.replacements.length, 0),
+        'script path',
+    )} in ${plural(result.edits.length, 'file')}`;
+
+async function projectApproved(rename: Rename, result: Done): Promise<boolean> {
     const choice = await vscode.window.showWarningMessage(
-        `Renaming the project ${basename(rename.from)} to ${basename(rename.to)} rewrites ${plural(paths, 'script path')} in ${plural(result.edits.length, 'file')}.`,
-        {
-            modal: true,
-            detail: explorer
-                ? 'Without the rewrite the project is still renamed, and every import into it breaks.'
-                : 'Every import into the project names it by its handle, which changes with its name.',
-        },
+        `Renaming the project ${basename(rename.from)} to ${basename(rename.to)} rewrites ${rewriteSummary(result)}.`,
+        { modal: true, detail: 'Every import into the project names it by its handle, which changes with its name.' },
         'Rewrite',
     );
     return choice === 'Rewrite';
@@ -61,18 +64,35 @@ function positionAt(text: string, offset: number): vscode.Position {
     return new vscode.Position(before.split('\n').length - 1, offset - lineStart);
 }
 
-/**
- * Renames: the core's rewrite, returned from onWillRenameFiles so that the rename and its rewrite are one undoable edit;
- * `git mv` for a case-only rename; a workspace folder renamed in the explorer offered back.
- */
+type Rewrite = { edit: vscode.WorkspaceEdit; clean: string[] };
+
+type ProjectToAsk = { rename: Rename; result: Done; rewrite: Rewrite; texts: Record<string, string> };
+
+function rewriteOf({ tree }: Rename, result: Done, atNewPaths: boolean, edit = new vscode.WorkspaceEdit()): Rewrite {
+    const moved = new Map(result.moves.map(m => [m.from, m.to]));
+    const clean: string[] = [];
+    for (const { path, replacements } of result.edits) {
+        const text = tree.text(path) ?? '';
+        const before = tree.fsPath(path);
+        const after = tree.fsPath(moved.get(path) ?? path);
+        if (!openDocument(before)?.isDirty) {
+            clean.push(after);
+        }
+        const uri = vscode.Uri.file(atNewPaths ? after : before);
+        for (const r of replacements) {
+            edit.replace(uri, new vscode.Range(positionAt(text, r.start), positionAt(text, r.end)), r.text);
+        }
+    }
+    return { edit, clean };
+}
+
 export function registerRenames(trees: Trees, renamed: () => void): vscode.Disposable {
     const warnings = vscode.languages.createDiagnosticCollection('flowtinus-rename');
-    // a rename the Rename command already asked about
     const approved = new Set<string>();
     const workspaceRenames = new Map<string, Rename>();
     const pendingWarnings = new Map<string, { tree: RepoTree; result: Done }>();
     const caseOnly = new Map<string, Rename>();
-    // the files the rewrite edited that had no unsaved change, at their path after the rename
+    const projectsToAsk = new Map<string, ProjectToAsk>();
     const toSave = new Map<string, string[]>();
 
     const willRename = async (event: vscode.FileWillRenameEvent): Promise<vscode.WorkspaceEdit> => {
@@ -94,22 +114,11 @@ export function registerRenames(trees: Trees, renamed: () => void): vscode.Dispo
                 continue;
             }
             const asked = approved.delete(key);
-            if (result.edits.length > 0 && isProject(rename) && !asked && !(await projectApproved(rename, result, true))) {
+            if (result.edits.length > 0 && isProject(rename) && !asked) {
+                projectsToAsk.set(key, { rename, result, rewrite: rewriteOf(rename, result, true), texts: rename.tree.contents() });
                 continue;
             }
-            const moved = new Map(result.moves.map(m => [m.from, m.to]));
-            const clean: string[] = [];
-            for (const { path, replacements } of result.edits) {
-                const text = rename.tree.text(path) ?? '';
-                const uri = vscode.Uri.file(rename.tree.fsPath(path));
-                if (!openDocument(uri.fsPath)?.isDirty) {
-                    clean.push(rename.tree.fsPath(moved.get(path) ?? path));
-                }
-                for (const r of replacements) {
-                    edit.replace(uri, new vscode.Range(positionAt(text, r.start), positionAt(text, r.end)), r.text);
-                }
-            }
-            toSave.set(key, clean);
+            toSave.set(key, rewriteOf(rename, result, false, edit).clean);
             if (result.warnings.length > 0) {
                 pendingWarnings.set(key, { tree: rename.tree, result });
             }
@@ -117,11 +126,11 @@ export function registerRenames(trees: Trees, renamed: () => void): vscode.Dispo
         return edit;
     };
 
-    const showWarnings = (tree: RepoTree, result: Done) => {
+    const showWarnings = (tree: RepoTree, result: Done, texts: Record<string, string> = tree.contents()) => {
         const moved = new Map(result.moves.map(m => [m.from, m.to]));
         const byFile = new Map<string, vscode.Diagnostic[]>();
         for (const issue of result.warnings) {
-            const line = issueLine(issue, tree.text(issue.path));
+            const line = issueLine(issue, texts[issue.path]);
             const diagnostic = new vscode.Diagnostic(
                 new vscode.Range(line, 0, line, Number.MAX_SAFE_INTEGER),
                 issue.message,
@@ -145,6 +154,7 @@ export function registerRenames(trees: Trees, renamed: () => void): vscode.Dispo
     const didRename = async (event: vscode.FileRenameEvent) => {
         warnings.clear();
         const workspaces: { newUri: vscode.Uri; rename: Rename }[] = [];
+        const projects: { newUri: vscode.Uri; ask: ProjectToAsk }[] = [];
         for (const { oldUri, newUri } of event.files) {
             const key = keyOf(oldUri, newUri);
             const saved = toSave.get(key) ?? [];
@@ -168,8 +178,33 @@ export function registerRenames(trees: Trees, renamed: () => void): vscode.Dispo
             if (workspace) {
                 workspaces.push({ newUri, rename: workspace });
             }
+            const project = projectsToAsk.get(key);
+            projectsToAsk.delete(key);
+            if (project) {
+                projects.push({ newUri, ask: project });
+            }
         }
         renamed();
+        for (const { newUri, ask } of projects) {
+            const { rename, result, rewrite, texts } = ask;
+            const choice = await vscode.window.showWarningMessage(
+                `The project ${basename(rename.from)} was renamed to ${basename(rename.to)}. Rewrite the imports into it (${rewriteSummary(result)})?`,
+                { modal: true, detail: 'Without the rewrite, every import into the project breaks.' },
+                'Rewrite',
+                'Rename it back',
+            );
+            if (choice === 'Rewrite' && (await vscode.workspace.applyEdit(rewrite.edit))) {
+                if (vscode.workspace.getConfiguration('files').get('refactoring.autoSave', true)) {
+                    await Promise.all(rewrite.clean.map(fsPath => openDocument(fsPath)?.save()));
+                }
+                if (result.warnings.length > 0) {
+                    showWarnings(rename.tree, result, texts);
+                }
+            } else if (choice === 'Rename it back') {
+                await vscode.workspace.fs.rename(newUri, vscode.Uri.file(rename.tree.fsPath(rename.from)));
+                renamed();
+            }
+        }
         for (const { newUri, rename } of workspaces) {
             const choice = await vscode.window.showWarningMessage(
                 `The workspace folder ${rename.from} was renamed to ${rename.to}.`,
@@ -208,7 +243,7 @@ export function registerRenames(trees: Trees, renamed: () => void): vscode.Dispo
             return;
         }
         if (result.edits.length > 0 && isProject(rename)) {
-            if (!(await projectApproved(rename, result, false))) {
+            if (!(await projectApproved(rename, result))) {
                 return;
             }
             approved.add(keyOf(target, newUri));

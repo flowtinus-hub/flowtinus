@@ -1,6 +1,3 @@
-// The web editor's flow page for the webview, built with the editor's own Vite, plugins and Tailwind (run from the
-// editor's folder, so Tailwind scans its sources): out/webview/editor.js and editor.css. With `watch`, it builds again on
-// each change.
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
@@ -9,7 +6,6 @@ const editor = join(here, '..', 'flowtinus.editor');
 const fromEditor = createRequire(join(editor, 'package.json'));
 const load = async (name: string) => (await import(fromEditor.resolve(name))) as Record<string, unknown>;
 
-/** with `watch`, Vite's watcher (its "event" says when a build ends) */
 export async function buildEditor({ watch = false }: { watch?: boolean } = {}): Promise<unknown> {
     const { build } = (await load('vite')) as { build: (config: unknown) => Promise<unknown> };
     const react = (await load('@vitejs/plugin-react')).default as () => unknown;

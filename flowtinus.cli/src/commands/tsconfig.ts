@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { REPO_TSCONFIG } from '@flowtinus/core';
+import { REPO_TSCONFIG, TSCONFIG_TRACKED } from '@flowtinus/core';
 import { writeRepoTsconfig } from '@flowtinus/core/disk';
 import { NO_WORKSPACE, parseCommandArgs, usageError, type Command } from '../command';
 
@@ -7,7 +7,7 @@ const USAGE = "Usage: flowtinus tsconfig [dir]\n  dir: the repository's root, th
 
 const REFUSED = {
     'no workspace': `${NO_WORKSPACE.path}: error: ${NO_WORKSPACE.message}`,
-    tracked: `${REPO_TSCONFIG.config} is tracked by git: flowtinus tsconfig never overwrites it.`,
+    tracked: TSCONFIG_TRACKED,
 };
 
 export const run: Command = async (args, cwd) => {

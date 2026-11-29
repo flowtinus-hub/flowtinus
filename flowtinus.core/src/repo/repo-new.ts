@@ -1,13 +1,13 @@
 import type { ConnectionTypeName } from '../connections/types/connection-types';
 import { newFlowFile } from '../flows/flow-file';
+import { repoPath } from '../names/file-name';
 import { HANDLE } from '../names/handle';
 import { connectionToYaml, GITATTRIBUTES, projectToYaml, repoFlowToYaml, workspaceToYaml } from './repo-files';
-import { repoEntry, type RepoEntry } from './repo-layout';
+import { repoEntry, type RepoEntry, type RepoPlace } from './repo-layout';
 import { validateWorkspaceTree, type TreeIssue } from './repo-tree';
 
 export const NEW_SCRIPT = `export function example(): string {\n  return 'hello';\n}\n`;
 
-/** what is made at a repo path: a file for a flow, a connection or a script, a folder for the rest */
 export type NewRequest =
     | { kind: 'workspace' | 'project' | 'flow' | 'folder' | 'script'; path: string }
     | { kind: 'connection'; path: string; type: ConnectionTypeName };
@@ -20,7 +20,30 @@ export type NewResult =
     | { ok: false; reason: 'misplaced'; where: string }
     | { ok: false; reason: 'invalid'; issues: TreeIssue[] };
 
+type InWorkspace = Exclude<RepoPlace, { kind: 'repository' }>;
+type FlowFolder = Extract<RepoPlace, { kind: 'folder' }>;
+type ScriptFolder = Extract<RepoPlace, { kind: 'scriptFolder' }>;
+
+type PlaceOf = {
+    workspace: RepoPlace;
+    project: InWorkspace;
+    connection: InWorkspace;
+    flow: FlowFolder;
+    folder: FlowFolder | ScriptFolder;
+    script: ScriptFolder;
+};
+
+const inside = (place: FlowFolder | ScriptFolder, name: string) =>
+    [
+        place.workspace,
+        'projects',
+        place.project,
+        ...(place.kind === 'folder' ? ['flows', ...place.folders] : ['scripts', ...place.path.split('/').filter(Boolean)]),
+        name,
+    ].join('/');
+
 type Kind<K extends NewKind> = {
+    at: (place: PlaceOf[K], name: string) => string;
     file: (path: string) => string;
     where: string;
     text: (entry: RepoEntry, request: Extract<NewRequest, { kind: K }>) => string | undefined;
@@ -30,31 +53,37 @@ const id = () => crypto.randomUUID();
 
 const KINDS: { [K in NewKind]: Kind<K> } = {
     workspace: {
+        at: (_place, name) => name,
         file: path => `${path}/workspace.yaml`,
         where: '<workspace>/workspace.yaml, at the top of the repository',
         text: entry => (entry.kind === 'workspace' ? workspaceToYaml() : undefined),
     },
     project: {
+        at: (place, name) => `${place.workspace}/projects/${name}`,
         file: path => `${path}/project.yaml`,
         where: '<workspace>/projects/<project>/project.yaml',
         text: entry => (entry.kind === 'project' ? projectToYaml({ id: id(), description: '' }) : undefined),
     },
     flow: {
+        at: (place, name) => repoPath.flow(place.workspace, place.project, place.folders, name),
         file: path => path,
         where: '<workspace>/projects/<project>/flows/[<folder>/…]<name>.flow.yaml',
         text: entry => (entry.kind === 'flow' ? repoFlowToYaml(newFlowFile(entry.name, id())) : undefined),
     },
     folder: {
+        at: inside,
         file: path => `${path}/.gitkeep`,
         where: '<workspace>/projects/<project>/flows/<folder>[/…] or <workspace>/projects/<project>/scripts/<folder>[/…]',
         text: entry => (entry.kind === 'folder' || entry.kind === 'scriptFolder' ? '' : undefined),
     },
     script: {
+        at: (place, name) => repoPath.script(place.workspace, place.project, [place.path, name].filter(Boolean).join('/')),
         file: path => path,
         where: '<workspace>/projects/<project>/scripts/[<folder>/…]<name>.ts',
         text: entry => (entry.kind === 'script' ? NEW_SCRIPT : undefined),
     },
     connection: {
+        at: (place, name) => repoPath.connection(place.workspace, name),
         file: path => path,
         where: '<workspace>/connections/<name>.yaml',
         text: (entry, { type }) => (entry.kind === 'connection' ? connectionToYaml({ id: id(), type }) : undefined),
@@ -65,10 +94,11 @@ export const NEW_KINDS = Object.keys(KINDS) as NewKind[];
 
 export const isNewKind = (kind: string): kind is NewKind => kind in KINDS;
 
-/** the repo path of the file that makes what a request asks for */
+export const newRepoPath = <K extends NewKind>(kind: K, place: PlaceOf[K], name: string): string =>
+    (KINDS[kind] as Kind<K>).at(place, name);
+
 export const newRepoFile = (request: Pick<NewRequest, 'kind' | 'path'>): string => KINDS[request.kind].file(request.path);
 
-/** the files to write for a request, in the canonical form and with a fresh id where the format has one, checked against the tree */
 export function newRepoFiles(request: NewRequest, files: Record<string, string>): NewResult {
     const kind = KINDS[request.kind] as Kind<NewKind>;
     const path = kind.file(request.path);

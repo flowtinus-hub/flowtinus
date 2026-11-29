@@ -35,7 +35,6 @@ function describe(named: Named): vscode.MarkdownString {
     return text;
 }
 
-/** completions of ids (a flow, a connection, a fresh one for `id:`) and the name behind an id on hover */
 export function registerLanguage(trees: Trees): vscode.Disposable {
     const selector: vscode.DocumentSelector = [{ language: 'yaml' }, { pattern: '**/*.yaml' }];
     const completions = vscode.languages.registerCompletionItemProvider(

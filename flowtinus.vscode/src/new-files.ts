@@ -1,18 +1,9 @@
-import { statSync } from 'node:fs';
 import * as vscode from 'vscode';
-import { CONNECTION_TYPES, newRepoFile, newRepoFiles, type NewKind, type NewRequest } from '@flowtinus/core';
+import { CONNECTION_TYPES, newRepoFile, newRepoFiles, newRepoPath, repoPlace, type NewKind, type NewRequest, type RepoPlace } from '@flowtinus/core';
+import { isFolder } from './fs';
 import type { RepoTree, Trees } from './tree';
 
-/** where the explorer was clicked, as far as the repo format reads it */
-type Place = { tree: RepoTree; workspace?: string; project?: string; area?: 'flows' | 'scripts'; folders: string[] };
-
-const isFolder = (fsPath: string) => {
-    try {
-        return statSync(fsPath).isDirectory();
-    } catch {
-        return false;
-    }
-};
+type Place = { tree: RepoTree; at: RepoPlace };
 
 function placeOf(trees: Trees, uri: vscode.Uri | undefined): Place | undefined {
     const fsPath = uri?.scheme === 'file' ? uri.fsPath : vscode.window.activeTextEditor?.document.uri.fsPath;
@@ -24,17 +15,8 @@ function placeOf(trees: Trees, uri: vscode.Uri | undefined): Place | undefined {
         return undefined;
     }
     const path = tree.pathOf(fsPath) ?? '';
-    const parts = (isFolder(fsPath) ? path : path.split('/').slice(0, -1).join('/')).split('/').filter(Boolean);
-    const [workspace, area, project, section, ...folders] = parts;
-    if (workspace === undefined || !tree.workspaces().includes(workspace)) {
-        return { tree, folders: [] };
-    }
-    if (area !== 'projects' || project === undefined) {
-        return { tree, workspace, folders: [] };
-    }
-    return section === 'flows' || section === 'scripts'
-        ? { tree, workspace, project, area: section, folders }
-        : { tree, workspace, project, folders: [] };
+    const at = repoPlace(isFolder(fsPath) ? path : path.split('/').slice(0, -1).join('/'));
+    return { tree, at: at.kind !== 'repository' && !tree.workspaces().includes(at.workspace) ? { kind: 'repository' } : at };
 }
 
 const pick = async (items: string[], placeHolder: string) =>
@@ -57,8 +39,8 @@ async function treeOf(trees: Trees, place: Place | undefined): Promise<RepoTree 
 }
 
 async function workspaceOf(tree: RepoTree, place: Place | undefined): Promise<string | undefined> {
-    if (place?.workspace) {
-        return place.workspace;
+    if (place && place.at.kind !== 'repository') {
+        return place.at.workspace;
     }
     const workspaces = tree.workspaces().sort((a, b) => a.localeCompare(b));
     if (workspaces.length === 0) {
@@ -69,8 +51,8 @@ async function workspaceOf(tree: RepoTree, place: Place | undefined): Promise<st
 }
 
 async function projectOf(tree: RepoTree, workspace: string, place: Place | undefined): Promise<string | undefined> {
-    if (place?.workspace === workspace && place.project) {
-        return place.project;
+    if (place && 'project' in place.at && place.at.workspace === workspace) {
+        return place.at.project;
     }
     const projects = [
         ...new Set(tree.filesOf(workspace).flatMap(file => (file.entry.kind === 'project' ? [file.entry.project] : []))),
@@ -91,7 +73,6 @@ const TITLES: Record<NewKind, string> = {
     connection: 'New connection',
 };
 
-/** the request for a name, at the place it is made */
 async function requestOf(trees: Trees, kind: NewKind, uri: vscode.Uri | undefined) {
     const place = placeOf(trees, uri);
     const tree = await treeOf(trees, place);
@@ -99,12 +80,13 @@ async function requestOf(trees: Trees, kind: NewKind, uri: vscode.Uri | undefine
         return undefined;
     }
     if (kind === 'workspace') {
-        return { tree, at: (name: string): NewRequest => ({ kind, path: name }) };
+        return { tree, at: (name: string): NewRequest => ({ kind, path: newRepoPath(kind, { kind: 'repository' }, name) }) };
     }
     const workspace = await workspaceOf(tree, place);
     if (!workspace) {
         return undefined;
     }
+    const inWorkspace = { kind: 'workspace', workspace } as const;
     if (kind === 'connection') {
         const type = await vscode.window.showQuickPick(
             CONNECTION_TYPES.map(t => t.type),
@@ -112,33 +94,40 @@ async function requestOf(trees: Trees, kind: NewKind, uri: vscode.Uri | undefine
         );
         const known = CONNECTION_TYPES.find(t => t.type === type);
         return (
-            known && { tree, at: (name: string): NewRequest => ({ kind, path: `${workspace}/connections/${name}.yaml`, type: known.type }) }
+            known && {
+                tree,
+                at: (name: string): NewRequest => ({ kind, path: newRepoPath(kind, inWorkspace, name), type: known.type }),
+            }
         );
     }
     if (kind === 'project') {
-        return { tree, at: (name: string): NewRequest => ({ kind, path: `${workspace}/projects/${name}` }) };
+        return { tree, at: (name: string): NewRequest => ({ kind, path: newRepoPath(kind, inWorkspace, name) }) };
     }
     const project = await projectOf(tree, workspace, place);
     if (!project) {
         return undefined;
     }
-    const same = place?.workspace === workspace && place.project === project;
-    const area =
-        kind === 'flow'
-            ? 'flows'
-            : kind === 'script'
-              ? 'scripts'
-              : (same && place.area) || (await pick(['flows', 'scripts'], 'A folder of'));
-    if (!area) {
+    const clicked = place?.at;
+    const same =
+        (clicked?.kind === 'folder' || clicked?.kind === 'scriptFolder') && clicked.workspace === workspace && clicked.project === project;
+    const flows: Extract<RepoPlace, { kind: 'folder' }> =
+        same && clicked.kind === 'folder' ? clicked : { kind: 'folder', workspace, project, folders: [] };
+    const scripts: Extract<RepoPlace, { kind: 'scriptFolder' }> =
+        same && clicked.kind === 'scriptFolder' ? clicked : { kind: 'scriptFolder', workspace, project, path: '' };
+    if (kind === 'flow') {
+        return { tree, at: (name: string): NewRequest => ({ kind, path: newRepoPath(kind, flows, name) }) };
+    }
+    if (kind === 'script') {
+        return { tree, at: (name: string): NewRequest => ({ kind, path: newRepoPath(kind, scripts, name) }) };
+    }
+    const area = same ? undefined : await pick(['flows', 'scripts'], 'A folder of');
+    if (!same && !area) {
         return undefined;
     }
-    const folders = same && place.area === area ? place.folders : [];
-    const under = (name: string) => [`${workspace}/projects/${project}/${area}`, ...folders, name].join('/');
-    const suffix = kind === 'flow' ? '.flow.yaml' : kind === 'script' ? '.ts' : '';
-    return { tree, at: (name: string): NewRequest => ({ kind, path: `${under(name)}${suffix}` }) as NewRequest };
+    const folder = same ? clicked : area === 'scripts' ? scripts : flows;
+    return { tree, at: (name: string): NewRequest => ({ kind, path: newRepoPath(kind, folder, name) }) };
 }
 
-/** a new file through the core's newRepoFiles: in the canonical form, with a fresh id where the format has one */
 async function make(trees: Trees, kind: NewKind, uri: vscode.Uri | undefined): Promise<void> {
     const request = await requestOf(trees, kind, uri);
     if (!request) {
@@ -205,7 +194,6 @@ export const NEW_COMMANDS: Record<NewKind, string> = {
     connection: 'flowtinus.newConnection',
 };
 
-/** the explorer's New commands, one per kind the repo format has */
 export function registerNewCommands(trees: Trees): vscode.Disposable {
     return vscode.Disposable.from(
         ...(Object.entries(NEW_COMMANDS) as [NewKind, string][]).map(([kind, command]) =>

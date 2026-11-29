@@ -1,11 +1,8 @@
-// Builds the extension: out/extension.js (the extension host's code, with the core bundled in) and out/webview (the web
-// editor's flow page, scripts/build-editor.ts). `bun run vscode` (scripts/dev.ts) builds the same in watch mode.
 import { join } from 'node:path';
 import { buildEditor } from './build-editor';
 
 export const PACKAGE = join(import.meta.dir, '..');
 
-/** the arguments of `bun build` for the extension host's code */
 export const extensionBuild = (watch: boolean) => [
     'build',
     join(PACKAGE, 'src', 'extension.ts'),

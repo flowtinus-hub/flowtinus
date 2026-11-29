@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { GITATTRIBUTES, isRepoId, newRepoFiles, repoFlowFromYaml, validateWorkspaceTree, workspaceToYaml } from '../../src/index';
+import { GITATTRIBUTES, isRepoId, newRepoFiles, newRepoPath, repoFlowFromYaml, validateWorkspaceTree, workspaceToYaml, type RepoPlace } from '../../src/index';
 
 const TREE = { '.gitattributes': GITATTRIBUTES, 'acme/workspace.yaml': workspaceToYaml() };
 
@@ -88,5 +88,30 @@ describe('newRepoFiles', () => {
                 },
             ],
         });
+    });
+});
+
+describe('newRepoPath', () => {
+    const flows = { kind: 'folder', workspace: 'acme', project: 'Sales', folders: ['Daily'] } satisfies RepoPlace;
+    const scripts = { kind: 'scriptFolder', workspace: 'acme', project: 'Sales', path: 'lib' } satisfies RepoPlace;
+
+    test('the path a request takes for a name, at the place it is made', () => {
+        expect(newRepoPath('workspace', { kind: 'repository' }, 'beta')).toBe('beta');
+        expect(newRepoPath('project', { kind: 'workspace', workspace: 'acme' }, 'Billing')).toBe('acme/projects/Billing');
+        expect(newRepoPath('connection', { kind: 'project', workspace: 'acme', project: 'Sales' }, 'DB')).toBe('acme/connections/DB.yaml');
+        expect(newRepoPath('flow', flows, 'Load')).toBe('acme/projects/Sales/flows/Daily/Load.flow.yaml');
+        expect(newRepoPath('folder', flows, 'ERP')).toBe('acme/projects/Sales/flows/Daily/ERP');
+        expect(newRepoPath('script', scripts, 'dates')).toBe('acme/projects/Sales/scripts/lib/dates.ts');
+        expect(newRepoPath('folder', scripts, 'util')).toBe('acme/projects/Sales/scripts/lib/util');
+        expect(newRepoPath('script', { ...scripts, path: '' }, 'a/b')).toBe('acme/projects/Sales/scripts/a/b.ts');
+    });
+
+    test('newRepoFiles makes what it names', () => {
+        expect(Object.keys(made(newRepoFiles({ kind: 'flow', path: newRepoPath('flow', flows, 'Load') }, withProject)))).toEqual([
+            'acme/projects/Sales/flows/Daily/Load.flow.yaml',
+        ]);
+        expect(Object.keys(made(newRepoFiles({ kind: 'folder', path: newRepoPath('folder', scripts, 'util') }, withProject)))).toEqual([
+            'acme/projects/Sales/scripts/lib/util/.gitkeep',
+        ]);
     });
 });

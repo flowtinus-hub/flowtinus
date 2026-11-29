@@ -36,19 +36,18 @@ export function issueLine(issue: TreeIssue, text: string | undefined): number {
     return 0;
 }
 
-/** Problems: the tree's issues, validated a moment after the last change (the index re-checks only the files changed) */
 export class Diagnostics implements vscode.Disposable {
     private readonly collection = vscode.languages.createDiagnosticCollection('flowtinus');
     private timer: ReturnType<typeof setTimeout> | undefined;
 
     constructor(private readonly trees: Trees) {}
 
-    soon(): void {
+    refreshSoon(): void {
         clearTimeout(this.timer);
-        this.timer = setTimeout(() => this.now(), VALIDATE_AFTER_MS);
+        this.timer = setTimeout(() => this.refreshNow(), VALIDATE_AFTER_MS);
     }
 
-    now(): void {
+    refreshNow(): void {
         clearTimeout(this.timer);
         const byFile = new Map<string, vscode.Diagnostic[]>();
         for (const tree of this.trees.all()) {

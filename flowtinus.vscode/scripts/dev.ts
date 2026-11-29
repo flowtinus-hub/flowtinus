@@ -1,14 +1,9 @@
-/*
- * `bun run vscode [path]`: builds the extension in watch mode and opens an Extension Development Host on the flows repo
- * at `path`, or with none on a sample repo made with `flowtinus new` in a scratch folder (made once, kept between runs).
- * A change to the extension's code or to the web editor builds again: reload the host's window (Developer: Reload
- * Window) to take it. Ctrl+C stops the watchers.
- */
 import { existsSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { buildEditor } from './build-editor';
 import { extensionBuild, PACKAGE } from './build';
+import { codeCommand } from './code';
 
 const ROOT = join(PACKAGE, '..');
 const SAMPLE = join(tmpdir(), 'flowtinus-vscode-sample');
@@ -61,8 +56,6 @@ while (!existsSync(join(PACKAGE, 'out', 'extension.js'))) {
     await Bun.sleep(100);
 }
 
-// `code` is a .cmd on Windows, which only a shell runs
-const code = ['code', `--extensionDevelopmentPath=${PACKAGE}`, folder];
-Bun.spawn(process.platform === 'win32' ? ['cmd', '/c', ...code] : code, { stdout: 'inherit', stderr: 'inherit' });
+Bun.spawn(codeCommand([`--extensionDevelopmentPath=${PACKAGE}`, folder]), { stdout: 'inherit', stderr: 'inherit' });
 console.log(`Extension Development Host on ${folder}: the extension builds again on each change (reload its window to take it).`);
 await extension.exited;

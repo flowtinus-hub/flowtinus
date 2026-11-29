@@ -1,5 +1,3 @@
-// Inside VS Code the editor's fetch('/api/...') goes to the extension by postMessage, and its answer comes back the same
-// way (src/flow-editor.ts answers it).
 import type { FromExtension, ToExtension } from '../messages';
 
 declare const acquireVsCodeApi: () => { postMessage(message: ToExtension): void };
@@ -10,7 +8,6 @@ export const toExtension = (message: ToExtension) => vscode.postMessage(message)
 
 const listeners = new Set<(message: FromExtension) => void>();
 
-/** the extension's messages other than the answers */
 export function onExtension(listener: (message: FromExtension) => void): () => void {
     listeners.add(listener);
     return () => listeners.delete(listener);

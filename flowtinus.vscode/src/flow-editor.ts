@@ -10,19 +10,16 @@ import type { RepoTree, Trees } from './tree';
 
 export const FLOW_EDITOR = 'flowtinus.flow';
 
-// a save waits at most this long for the page to hand over what is pending
 const FLUSH_MS = 1_000;
 
 const revisionOf = (text: string) => createHash('sha1').update(text).digest('hex');
 
 const UNAVAILABLE = refused(501, 'unavailable', 'This is not available in VS Code.');
 
-// the run's progress is asked for every half second instead (the page does so when this stream fails)
 const NO_STREAM = refused(501, 'unavailable', 'The run is followed by asking for it.');
 
 const NO_LOCAL_SERVER = refused(503, 'unavailable', 'The local server is not running.');
 
-/** the local server's answer; with none, `none` */
 async function fromLocalServer(method: string, path: string, body: unknown, none: Answer = NO_LOCAL_SERVER): Promise<Answer> {
     const answer = await callLocalServer(method, path, body);
     if (!answer) {
@@ -40,7 +37,6 @@ const lineOf = (message: string) => {
 
 type Read = { ok: true; repoFlow: RepoFlow } | { ok: false; errors: FileError[] };
 
-/** the document's text as the canvas takes it: a flow its reader accepts, with no key a save would drop */
 function readFlow(text: string, name: string): Read {
     const read = repoFlowFromYaml(text, name);
     if (!read.ok) {
@@ -62,15 +58,8 @@ function rawId(text: string): string {
 
 const fullRange = (document: vscode.TextDocument) => new vscode.Range(0, 0, document.lineCount, 0);
 
-/**
- * The visual editor of a flow file: the web editor's page in a webview, on the file's text document. Its draft is read
- * from the document and saved into it (the canonical form of the whole file), so undo, dirty and save are VS Code's;
- * the rest of the tree comes from the extension's index. A document that is not a file (a side of a diff) opens as text,
- * unless the visual editor was asked for: then read-only.
- */
 export class FlowEditorProvider implements vscode.CustomTextEditorProvider {
     private readonly panels = new Map<vscode.TextDocument, FlowPanel>();
-    /** the non-file documents opened in the visual editor on purpose (read-only) */
     readonly visualRequests = new Set<string>();
 
     constructor(
@@ -95,12 +84,10 @@ export class FlowEditorProvider implements vscode.CustomTextEditorProvider {
         });
     }
 
-    /** a document changed: its canvas follows, and the others' names may have changed */
     changed(document: vscode.TextDocument): void {
         this.panels.get(document)?.changed();
     }
 
-    /** the document is about to be saved: what its canvas has pending goes into it first */
     willSave(event: vscode.TextDocumentWillSaveEvent): void {
         const flow = this.panels.get(event.document);
         if (flow) {
@@ -126,11 +113,11 @@ function reopenAsText(panel: vscode.WebviewPanel) {
 class FlowPanel {
     private readonly subscriptions: vscode.Disposable[] = [];
     private route = '';
-    /** the page read a valid draft once (until then, a valid text loads the page again) */
     private served = false;
-    /** our own edit is being applied: the page knows already */
     private applying = false;
     private flushing: { done: (edits: vscode.TextEdit[]) => void; text?: string } | null = null;
+    private runOff: string | null = null;
+    private runChecks = 0;
 
     constructor(
         private readonly document: vscode.TextDocument,
@@ -140,8 +127,32 @@ class FlowPanel {
         private readonly readOnly: boolean,
     ) {
         panel.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(extension, 'out', 'webview')] };
-        this.subscriptions.push(panel.webview.onDidReceiveMessage((message: ToExtension) => this.received(message)));
+        this.subscriptions.push(
+            panel.webview.onDidReceiveMessage((message: ToExtension) => this.received(message)),
+            panel.onDidChangeViewState(() => {
+                if (panel.visible) {
+                    void this.checkRun();
+                }
+            }),
+            vscode.window.onDidChangeWindowState(window => {
+                if (window.focused && panel.visible) {
+                    void this.checkRun();
+                }
+            }),
+        );
         this.load();
+        void this.checkRun();
+    }
+
+    private async checkRun(): Promise<string | null> {
+        const check = ++this.runChecks;
+        const at = this.place();
+        const runOff = at && !this.readOnly ? await runBlocked(at.tree) : null;
+        if (check === this.runChecks && runOff !== this.runOff) {
+            this.runOff = runOff;
+            this.post({ type: 'state', state: this.state() });
+        }
+        return runOff;
     }
 
     private get name(): string {
@@ -150,7 +161,6 @@ class FlowPanel {
         return entry?.kind === 'flow' ? entry.name : this.document.uri.path.replace(/^.*\//, '').replace(/\.flow\.yaml$/, '');
     }
 
-    /** where the file is in the tree (a diff side: where its file is) */
     private place() {
         const at = this.trees.at(this.document.uri.fsPath);
         const entry = at && repoEntry(at.path);
@@ -165,10 +175,10 @@ class FlowPanel {
         return {
             workspace: at?.entry.workspace ?? '',
             projectId: at ? projectIdOf(at.tree, at.entry.workspace, at.entry.project) : '',
-            // a text with no id still opens the page (its banner says why there is nothing to show)
             flowId: (read.ok ? read.repoFlow.flow.id : undefined) ?? (rawId(text) || 'no-id'),
             readOnly: this.readOnly,
             errors: [...outside, ...(read.ok ? [] : read.errors)],
+            runOff: this.runOff,
         };
     }
 
@@ -237,6 +247,10 @@ class FlowPanel {
     }
 
     private received(message: ToExtension) {
+        if (message.type === 'ready') {
+            this.post({ type: 'state', state: this.state() });
+            return;
+        }
         if (message.type === 'flushed') {
             const flushing = this.flushing;
             flushing?.done(
@@ -301,9 +315,8 @@ class FlowPanel {
         return (at && treeAnswer(at.tree, method, path)) ?? UNAVAILABLE;
     }
 
-    /** a test run on the local server, of the tree as saved: only when that server serves this clone */
     private async run(tree: RepoTree, path: string, body: unknown): Promise<Answer> {
-        const blocked = await runBlocked(tree);
+        const blocked = await this.checkRun();
         if (blocked) {
             return refused(409, 'run-off', blocked);
         }
@@ -312,9 +325,8 @@ class FlowPanel {
             return unsaved;
         }
         const answer = await fromLocalServer('POST', path, body);
-        // the local server reconciles the disk first: a tree that is not valid is its only conflict
-        const error = (answer.body as { error?: { code?: string; message?: string } } | undefined)?.error;
-        if (error?.code === 'conflict' && error.message) {
+        const error = (answer.body as { error?: { message?: string } } | undefined)?.error;
+        if (answer.status >= 400 && error?.message && tree.issues().errors.length > 0) {
             showRefusal(error.message);
         }
         return answer;
@@ -351,7 +363,6 @@ class FlowPanel {
         if (written === text) {
             return ok({ revision: revisionOf(text) });
         }
-        // a save of the document is waiting for this: the edit goes with it
         if (this.flushing) {
             this.flushing.text = written;
             return ok({ revision: revisionOf(written) });

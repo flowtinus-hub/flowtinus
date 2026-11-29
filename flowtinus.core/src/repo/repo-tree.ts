@@ -29,11 +29,9 @@ export type TreeValidation = { errors: TreeIssue[]; warnings: TreeIssue[] };
 export type RepoFileFacts = {
     path: string;
     entry: RepoEntry;
-    // of a flow, a project or a connection, kept when its reader refuses the file
     id?: string;
     name?: string;
     triggers: { kind: TriggerKind; id: string }[];
-    // the import path a script is found by
     script?: string;
     references: {
         connections: { nodeId: string; id: string }[];
@@ -105,7 +103,6 @@ function relativeImportTarget(workspace: string, from: string, specifier: string
     return entry.kind === 'script' && entry.workspace === workspace ? scriptImport(workspace, handleOf(entry.project), entry.path) : null;
 }
 
-/** a script's relative imports, each with the @w/... path of the script of its workspace it points at, or none */
 export function relativeScriptImports(path: string, text: string): { specifier: string; line: number; target: string | null }[] {
     const entry = repoEntry(path);
     if (entry.kind !== 'script') {

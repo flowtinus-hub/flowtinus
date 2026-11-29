@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { repoEntry } from '../repo/repo-layout';
 import { REPO_TSCONFIG, repoTsconfig } from '../repo/repo-tsconfig';
@@ -83,7 +83,6 @@ const readText = (root: string, path: string): string | undefined => {
 
 const treeOf = (folder: string) => gitTree(folder) ?? { root: folder, paths: folderPaths(folder), renamed: [] };
 
-/** the paths readRepository would read, with their sizes and mtimes: it changes with the tree, without reading a file */
 export function fingerprint(folder: string): string {
     const { root, paths, renamed } = treeOf(folder);
     const hash = createHash('sha256');
@@ -119,9 +118,16 @@ export function readRepository(folder: string): Repository {
     return { root, files, workspaces };
 }
 
+export function repositoryWorkspaces(folder: string): string[] {
+    const { root, paths } = treeOf(folder);
+    return paths.sort().flatMap(path => {
+        const entry = repoEntry(path);
+        return entry.kind === 'workspace' && existsSync(join(root, path)) ? [entry.workspace] : [];
+    });
+}
+
 export type TsconfigWrite = { ok: true; excluded: boolean } | { ok: false; refused: 'no workspace' | 'tracked' };
 
-/** writes repoTsconfig's files at the repository's root, listed in git's exclude file: never in .gitignore, never committed */
 export function writeRepoTsconfig(folder: string): TsconfigWrite {
     const { root, files, workspaces } = readRepository(folder);
     if (workspaces.length === 0) {
