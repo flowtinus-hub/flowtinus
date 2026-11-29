@@ -239,7 +239,8 @@ editor's code on main, to the local server's row.
 - A script or a script folder: every literal path that names it, in flows (a Script Invoker's function path) and in
   scripts (`@w/...` imports), is rewritten. A dynamic path (an expression, like
   `'@w/acme/billing/scripts/pricing/' + $country + '#total'`) is never rewritten; the rename warns about each one with a
-  string literal where the literal and the old location are prefixes of one another.
+  string literal where the literal and the old location are prefixes of one another, path segment by path segment,
+  from the workspace on. A flow file that is not valid YAML is not read: the rename warns that it was not checked.
 - A flow: nothing else changes (flows are named by id).
 - A project: its handle changes with its name, so every import path into it is rewritten; the rename asks first, since
   the diff is large.

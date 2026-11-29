@@ -12,6 +12,8 @@ export const FLOW_EDITOR = 'flowtinus.flow';
 
 const FLUSH_MS = 1_000;
 
+const RECHECK_MS = 5_000;
+
 const revisionOf = (text: string) => createHash('sha1').update(text).digest('hex');
 
 const UNAVAILABLE = refused(501, 'unavailable', 'This is not available in VS Code.');
@@ -118,6 +120,7 @@ class FlowPanel {
     private flushing: { done: (edits: vscode.TextEdit[]) => void; text?: string } | null = null;
     private runOff: string | null = null;
     private runChecks = 0;
+    private runCheckedAt = 0;
 
     constructor(
         private readonly document: vscode.TextDocument,
@@ -131,12 +134,12 @@ class FlowPanel {
             panel.webview.onDidReceiveMessage((message: ToExtension) => this.received(message)),
             panel.onDidChangeViewState(() => {
                 if (panel.visible) {
-                    void this.checkRun();
+                    this.recheckRun();
                 }
             }),
             vscode.window.onDidChangeWindowState(window => {
                 if (window.focused && panel.visible) {
-                    void this.checkRun();
+                    this.recheckRun();
                 }
             }),
         );
@@ -144,8 +147,15 @@ class FlowPanel {
         void this.checkRun();
     }
 
+    private recheckRun() {
+        if (Date.now() - this.runCheckedAt >= RECHECK_MS) {
+            void this.checkRun();
+        }
+    }
+
     private async checkRun(): Promise<string | null> {
         const check = ++this.runChecks;
+        this.runCheckedAt = Date.now();
         const at = this.place();
         const runOff = at && !this.readOnly ? await runBlocked(at.tree) : null;
         if (check === this.runChecks && runOff !== this.runOff) {
@@ -273,9 +283,10 @@ class FlowPanel {
             void openScript(at?.tree, message.importPath);
             return;
         }
-        void Promise.resolve(this.answer(message.method, message.path, message.body)).then(({ status, body }) =>
-            this.post({ type: 'answer', id: message.id, status, body }),
-        );
+        void Promise.resolve()
+            .then(() => this.answer(message.method, message.path, message.body))
+            .catch((error: unknown) => refused(500, 'internal', error instanceof Error ? error.message : String(error)))
+            .then(({ status, body }) => this.post({ type: 'answer', id: message.id, status, body }));
     }
 
     private answer(method: string, path: string, body: unknown): Promise<Answer> | Answer {

@@ -67,6 +67,8 @@ const LITERAL = /'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\$]|\\.|\$
 const stringLiterals = (code: string) =>
     [...code.matchAll(LITERAL)].map(m => ({ start: m.index + 1, value: m[1] ?? m[2] ?? m[3] ?? '' })).filter(l => l.value !== '');
 
+const segments = (path: string) => path.split('/').filter(Boolean);
+
 const lineAt = (text: string, offset: number) => text.slice(0, offset).split('\n').length;
 
 type Rewrite = {
@@ -103,7 +105,11 @@ const valueOf = (doc: Document, at: (string | number)[]) => doc.getIn(at);
 function flowEdits(path: string, text: string, rewrite: Rewrite) {
     const warnings: TreeIssue[] = [];
     const doc = parseDocument(text);
-    const nodes = doc.errors.length === 0 ? doc.get('nodes', true) : undefined;
+    if (doc.errors.length > 0) {
+        warnings.push({ path, message: 'It is not valid YAML, so its script paths were not checked: check them.' });
+        return { replacements: [], warnings };
+    }
+    const nodes = doc.get('nodes', true);
     if (!isSeq(nodes)) {
         return { replacements: [], warnings };
     }
@@ -239,10 +245,15 @@ export function repoRename(files: Record<string, string>, fromPath: string, toPa
     const edits: RepoFileEdit[] = [];
     const warnings: TreeIssue[] = [];
     if (old !== undefined && renamed !== undefined && old !== renamed) {
+        const oldSegments = segments(old);
         const rewrite: Rewrite = {
             old,
             moved: path => ((folder ? under(path, old) : path === old) ? renamed + path.slice(old.length) : undefined),
-            suspect: literal => literal.startsWith(old) || old.startsWith(literal),
+            suspect: literal => {
+                const named = segments(literal.split('#')[0]!);
+                // "@w" alone names no workspace: every script path starts with it
+                return named.length > 1 && named.slice(0, oldSegments.length).every((s, i) => s === oldSegments[i]);
+            },
         };
         for (const [path, text] of Object.entries(files)) {
             const kind = was(path).startsWith(`${workspace}/`) ? repoEntry(was(path)).kind : undefined;

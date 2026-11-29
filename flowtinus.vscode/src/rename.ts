@@ -145,10 +145,37 @@ export function registerRenames(trees: Trees, renamed: () => void): vscode.Dispo
         }
         void vscode.window
             .showWarningMessage(
-                `The rename left ${plural(result.warnings.length, 'dynamic script path')} as they were: check them in Problems.`,
+                `The rename left ${plural(result.warnings.length, 'script path')} it could not rewrite: check them in Problems.`,
                 'Show Problems',
             )
             .then(choice => choice && vscode.commands.executeCommand('workbench.actions.view.problems'));
+    };
+
+    const rewriteProject = async ({ rename, result, rewrite, texts }: ProjectToAsk) => {
+        const moved = new Map(result.moves.map(m => [m.from, m.to]));
+        const now = await Promise.all(
+            result.edits.map(({ path }) =>
+                vscode.workspace.openTextDocument(vscode.Uri.file(rename.tree.fsPath(moved.get(path) ?? path))).then(
+                    document => document.getText() === texts[path],
+                    () => false,
+                ),
+            ),
+        );
+        if (now.includes(false)) {
+            void vscode.window.showErrorMessage(
+                `The files with imports into the project ${basename(rename.to)} changed since the rename, so they were not rewritten: rename it back, then rename it again.`,
+            );
+            return;
+        }
+        if (!(await vscode.workspace.applyEdit(rewrite.edit))) {
+            return;
+        }
+        if (vscode.workspace.getConfiguration('files').get('refactoring.autoSave', true)) {
+            await Promise.all(rewrite.clean.map(fsPath => openDocument(fsPath)?.save()));
+        }
+        if (result.warnings.length > 0) {
+            showWarnings(rename.tree, result, texts);
+        }
     };
 
     const didRename = async (event: vscode.FileRenameEvent) => {
@@ -186,20 +213,22 @@ export function registerRenames(trees: Trees, renamed: () => void): vscode.Dispo
         }
         renamed();
         for (const { newUri, ask } of projects) {
-            const { rename, result, rewrite, texts } = ask;
+            const { rename, result } = ask;
             const choice = await vscode.window.showWarningMessage(
                 `The project ${basename(rename.from)} was renamed to ${basename(rename.to)}. Rewrite the imports into it (${rewriteSummary(result)})?`,
                 { modal: true, detail: 'Without the rewrite, every import into the project breaks.' },
                 'Rewrite',
                 'Rename it back',
             );
-            if (choice === 'Rewrite' && (await vscode.workspace.applyEdit(rewrite.edit))) {
-                if (vscode.workspace.getConfiguration('files').get('refactoring.autoSave', true)) {
-                    await Promise.all(rewrite.clean.map(fsPath => openDocument(fsPath)?.save()));
-                }
-                if (result.warnings.length > 0) {
-                    showWarnings(rename.tree, result, texts);
-                }
+            if (choice === 'Rewrite') {
+                await rewriteProject(ask);
+            } else if (choice === undefined) {
+                void vscode.window
+                    .showWarningMessage(
+                        `The imports into the project ${basename(rename.to)} still name ${basename(rename.from)}: they are broken until they are rewritten (${rewriteSummary(result)}).`,
+                        'Rewrite',
+                    )
+                    .then(again => again && rewriteProject(ask));
             } else if (choice === 'Rename it back') {
                 await vscode.workspace.fs.rename(newUri, vscode.Uri.file(rename.tree.fsPath(rename.from)));
                 renamed();
@@ -250,7 +279,11 @@ export function registerRenames(trees: Trees, renamed: () => void): vscode.Dispo
         }
         const edit = new vscode.WorkspaceEdit();
         edit.renameFile(target, newUri);
-        await vscode.workspace.applyEdit(edit);
+        try {
+            await vscode.workspace.applyEdit(edit);
+        } finally {
+            approved.delete(keyOf(target, newUri));
+        }
     });
 
     return vscode.Disposable.from(

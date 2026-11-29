@@ -34,17 +34,32 @@ window.addEventListener('message', (event: MessageEvent<FromExtension>) => {
 });
 
 const realFetch = window.fetch.bind(window);
-window.fetch = (input, init) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname + input.search : input.url;
-    if (!url.startsWith('/api/')) {
-        return realFetch(input, init);
-    }
+
+const pathOf = (input: RequestInfo | URL) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input : new URL(input.url);
+    return typeof url === 'string' ? url : url.pathname + url.search;
+};
+
+function ask(method: string, path: string, text: string | undefined): Promise<Response> {
     const id = next++;
-    const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined;
-    toExtension({ type: 'api', id, method: init?.method ?? 'GET', path: url.slice('/api'.length), body });
+    toExtension({ type: 'api', id, method, path: path.slice('/api'.length), body: text ? (JSON.parse(text) as unknown) : undefined });
     return new Promise(resolve =>
         waiting.set(id, answer =>
             resolve(new Response(JSON.stringify(answer.body), { status: answer.status, headers: { 'content-type': 'application/json' } })),
         ),
     );
+}
+
+window.fetch = (input, init) => {
+    const path = pathOf(input);
+    if (!path.startsWith('/api/')) {
+        return realFetch(input, init);
+    }
+    const body = init?.body ?? undefined;
+    if (!(input instanceof Request) && (body === undefined || typeof body === 'string')) {
+        return ask(init?.method?.toUpperCase() ?? 'GET', path, body);
+    }
+    // only a string body is asked for before fetch returns, which "flush" counts on
+    const request = new Request(input, init);
+    return request.text().then(text => ask(request.method, path, text));
 };

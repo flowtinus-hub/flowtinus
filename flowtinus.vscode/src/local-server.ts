@@ -1,6 +1,6 @@
+import { execFile } from 'node:child_process';
 import * as vscode from 'vscode';
 import { EXTENSION_CONTRACT_VERSION, LOCAL_ENVIRONMENT, repoEntry } from '@flowtinus/core';
-import { gitOutput } from '@flowtinus/core/disk';
 import { ADMIN, refused, type Answer } from './api';
 import type { RepoTree } from './tree';
 
@@ -25,10 +25,10 @@ export async function callLocalServer(method: string, path: string, body?: unkno
 
 type Health = { environment?: string; contract?: number; workspaces?: string[]; branch?: string | null; commit?: string | null };
 
-const gitOut = (root: string, args: string[]) => {
-    const done = gitOutput(root, args);
-    return done.ok ? done.out.trim() || null : null;
-};
+const gitOut = (root: string, args: string[]) =>
+    new Promise<string | null>(resolve =>
+        execFile('git', args, { cwd: root, encoding: 'utf8' }, (error, out) => resolve(error ? null : out.trim() || null)),
+    );
 
 const sorted = (list: string[]) => [...list].sort().join('/');
 
@@ -50,8 +50,10 @@ export async function runBlocked(tree: RepoTree): Promise<string | null> {
     if (contract > EXTENSION_CONTRACT_VERSION) {
         return `This extension speaks an older contract (${EXTENSION_CONTRACT_VERSION}) than the local server (${contract}). Update it: bun run vscode:install in the Flowtinus repo.`;
     }
-    const branch = gitOut(tree.root, ['symbolic-ref', '--short', '-q', 'HEAD']);
-    const commit = gitOut(tree.root, ['rev-parse', '-q', '--verify', 'HEAD']);
+    const [branch, commit] = await Promise.all([
+        gitOut(tree.root, ['symbolic-ref', '--short', '-q', 'HEAD']),
+        gitOut(tree.root, ['rev-parse', '-q', '--verify', 'HEAD']),
+    ]);
     if (
         sorted(health.workspaces ?? []) !== sorted(tree.workspaces()) ||
         (health.branch ?? null) !== branch ||

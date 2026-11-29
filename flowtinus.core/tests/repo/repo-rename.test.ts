@@ -195,6 +195,25 @@ describe('a dynamic script path', () => {
         expect(rewritten(files, result)[FLOW]).toBeUndefined();
     });
 
+    test('is compared by path segment, from its workspace on: a literal that only shares letters or names no workspace is no warning', () => {
+        const files = base({
+            [FLOW]: flowText([
+                dynamic("'@w' + $path"),
+                { ...dynamic("'@w/acme/billing/scripts/ab' + $suffix"), id: 'longer' },
+                { ...dynamic("'@w/acme/billing/scripts/a#' + $name"), id: 'named' },
+            ]),
+            [`${SCRIPTS}/a.ts`]: 'export const total = 1;\n',
+            [`${SCRIPTS}/ab.ts`]: 'export const total = 1;\n',
+        });
+        const result = repoRename(files, `${SCRIPTS}/a.ts`, `${SCRIPTS}/b.ts`);
+        if (!result.ok) {
+            throw new Error(result.error);
+        }
+        expect(result.warnings.map(w => w.message)).toEqual([
+            'Node "named" has the text "@w/acme/billing/scripts/a#", which may be part of a script path to @w/acme/billing/scripts/a: a dynamic path is not rewritten, check it.',
+        ]);
+    });
+
     test('given as a fixed value is a literal path, and is rewritten', () => {
         const files = base({
             [FLOW]: flowText([invoker('call', '$dynamic', { value: '@w/acme/billing/scripts/tax#total', expression: false })]),
@@ -222,6 +241,20 @@ describe('what a rename never rewrites', () => {
             moves: [{ from: FLOW, to: 'acme/projects/Billing/flows/Done/Invoice paid.flow.yaml' }],
             edits: [],
             warnings: [],
+        });
+    });
+
+    test('a flow file that is not valid YAML is not read: a warning says its script paths were not checked', () => {
+        const broken = 'acme/projects/Billing/flows/Broken.flow.yaml';
+        const files = base({
+            [broken]: "nodes:\n  - config: { function: '@w/acme/billing/scripts/tax#total'\n",
+            [`${SCRIPTS}/tax.ts`]: 'export const total = 1;\n',
+        });
+        const result = repoRename(files, `${SCRIPTS}/tax.ts`, `${SCRIPTS}/vat.ts`);
+        expect(result).toMatchObject({
+            ok: true,
+            edits: [],
+            warnings: [{ path: broken, message: 'It is not valid YAML, so its script paths were not checked: check them.' }],
         });
     });
 
