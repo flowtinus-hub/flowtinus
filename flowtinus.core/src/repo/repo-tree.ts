@@ -359,22 +359,60 @@ export function validateTreeFacts({
     return { errors, warnings };
 }
 
-export function validateWorkspaceTree({ workspace, files, environment, archivedProjects = [] }: WorkspaceTree): TreeValidation {
-    const results = Object.entries(files)
-        .filter(([path]) => path === '.gitattributes' || path.startsWith(`${workspace}/`))
-        .map(([path, text]) => validateRepoFile(path, text, environment));
-    const cross = validateTreeFacts({ workspace, facts: results.map(r => r.facts), archivedProjects });
-    // a project's or a folder's name issue comes from each of its files: the tree gives it once
-    const once = (issues: TreeIssue[][]) => {
-        const given = new Set<string>();
-        return issues.flatMap(own => {
-            const fresh = own.filter(i => !given.has(JSON.stringify(i)));
-            own.forEach(i => given.add(JSON.stringify(i)));
-            return fresh;
-        });
+// in tree order: a changed file keeps its place, an added one comes last, as in WorkspaceTree.files
+export type TreeIndex = {
+    issues(): TreeValidation;
+    // a file added or changed
+    change(path: string, text: string): void;
+    remove(path: string): void;
+    // on a bulk change: a checkout, a pull, a merge, many files at once
+    rebuild(tree: WorkspaceTree): void;
+};
+
+export function treeIndex(initial: WorkspaceTree): TreeIndex {
+    let tree = initial;
+    const results = new Map<string, RepoFileValidation>();
+    const change = (path: string, text: string) => {
+        if (path === '.gitattributes' || path.startsWith(`${tree.workspace}/`)) {
+            results.set(path, validateRepoFile(path, text, tree.environment));
+        }
     };
+    const rebuild = (next: WorkspaceTree) => {
+        tree = next;
+        results.clear();
+        for (const [path, text] of Object.entries(next.files)) {
+            change(path, text);
+        }
+    };
+    rebuild(initial);
     return {
-        errors: [...once(results.map(r => r.errors)), ...cross.errors],
-        warnings: [...once(results.map(r => r.warnings)), ...cross.warnings],
+        change,
+        rebuild,
+        remove(path) {
+            results.delete(path);
+        },
+        issues() {
+            const files = [...results.values()];
+            const cross = validateTreeFacts({
+                workspace: tree.workspace,
+                facts: files.map(r => r.facts),
+                archivedProjects: tree.archivedProjects,
+            });
+            // a project's or a folder's name issue comes from each of its files: the tree gives it once
+            const once = (issues: TreeIssue[][]) => {
+                const given = new Set<string>();
+                return issues.flatMap(own => {
+                    const fresh = own.filter(i => !given.has(JSON.stringify(i)));
+                    own.forEach(i => given.add(JSON.stringify(i)));
+                    return fresh;
+                });
+            };
+            return {
+                errors: [...once(files.map(r => r.errors)), ...cross.errors],
+                warnings: [...once(files.map(r => r.warnings)), ...cross.warnings],
+            };
+        },
     };
 }
+
+export const validateWorkspaceTree = (tree: WorkspaceTree): TreeValidation => treeIndex(tree).issues();
