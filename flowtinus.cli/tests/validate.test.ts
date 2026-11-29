@@ -97,6 +97,21 @@ describe('flowtinus validate', () => {
         });
     });
 
+    test("an issue on a line of the file is reported at the file's line", async () => {
+        const root = folderWith({
+            ...VALID,
+            'acme/projects/Sales/scripts/tax.ts': "export const rate = 1;\nimport { round } from './round';\n",
+        });
+        expect(await validate(root)).toEqual({
+            code: 1,
+            output: [
+                'acme/projects/Sales/scripts/tax.ts:2: error: It imports "./round" by a relative path, which fails when the script runs: import "@w/acme/sales/scripts/round" instead.',
+                '1 error, 0 warnings.',
+                '',
+            ].join('\n'),
+        });
+    });
+
     test('warnings only exit 0, and 1 with --strict', async () => {
         const root = folderWith({ ...VALID, 'acme/projects/Sales/flows/README.md': '# Sales\n' });
         const output =

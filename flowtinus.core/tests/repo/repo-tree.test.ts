@@ -230,6 +230,42 @@ describe('errors, which refuse the tree', () => {
         ]);
     });
 
+    test('a relative import in a script is an error on its line, naming the @w/... path it points at', () => {
+        const TAX = 'acme/projects/Sales/scripts/lib/tax.ts';
+        const relative = (specifier: string) => `It imports "${specifier}" by a relative path, which fails when the script runs: import`;
+        expect(
+            errorsOf({
+                'acme/projects/Billing Ops/project.yaml': projectToYaml({ id: '00000000-0000-4000-8000-00000000b002', description: '' }),
+                [TAX]: [
+                    "import { total } from '@w/acme/sales/scripts/lib/totals';",
+                    "import { round } from './round';",
+                    'export * from "../util/money.ts";',
+                    "const rates = await import('../../../Billing Ops/scripts/rates');",
+                    "import { x } from '../../../../../other/projects/Sales/scripts/x';",
+                    "import { y } from '../../flows/y';",
+                ].join('\n'),
+            }),
+        ).toEqual([
+            { path: TAX, line: 2, message: `${relative('./round')} "@w/acme/sales/scripts/lib/round" instead.` },
+            { path: TAX, line: 3, message: `${relative('../util/money.ts')} "@w/acme/sales/scripts/util/money" instead.` },
+            {
+                path: TAX,
+                line: 4,
+                message: `${relative('../../../Billing Ops/scripts/rates')} "@w/acme/billing-ops/scripts/rates" instead.`,
+            },
+            {
+                path: TAX,
+                line: 5,
+                message: `${relative('../../../../../other/projects/Sales/scripts/x')} a script of this workspace by its @w/acme/<project>/scripts/<path> path instead.`,
+            },
+            {
+                path: TAX,
+                line: 6,
+                message: `${relative('../../flows/y')} a script of this workspace by its @w/acme/<project>/scripts/<path> path instead.`,
+            },
+        ]);
+    });
+
     test('a connection a flow uses and the workspace does not declare', () => {
         expect(errorsOf({ 'acme/connections/Warehouse.yaml': undefined }, { ...HERE, connections: [] })).toEqual([
             {
