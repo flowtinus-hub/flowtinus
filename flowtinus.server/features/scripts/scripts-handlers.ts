@@ -4,7 +4,7 @@ import { refuseOffEditableBranch } from '#features/git/current-branch';
 import { z } from 'zod';
 import { changeTree } from '#features/git/git-first';
 import { rewriteMovedScript, scriptStates, type ScriptState } from './script-git';
-import { movedScriptPath, normalizeScriptPath, scriptContentIssue, scriptExports } from '@flowtinus/core';
+import { movedScriptPath, NEW_SCRIPT, normalizeScriptPath, scriptContentIssue, scriptExports } from '@flowtinus/core';
 import { branchScripts, workBranch } from '#features/git/branch-read';
 import { pathTooLong, requireActiveProject } from '#features/folders/project-tree';
 import { GetProjectHandler } from '#features/projects/get-project/get-project-handler';
@@ -19,7 +19,6 @@ const projectId = z.uuid('Invalid');
 const path = z.string().transform(normalizeScriptPath);
 const invalidPath = (error: string) => fail('validation', 'The request has invalid fields.', { path: error });
 const conflict = () => fail('conflict', 'This script was changed elsewhere. Reload it to see the latest version.');
-const NEW_SCRIPT = `export function example(): string {\n  return 'hello';\n}\n`;
 const tooLarge = (error: string) => fail('validation', 'The request has invalid fields.', { content: error });
 
 export type ScriptsView = { scripts: (ScriptEntry & Partial<ScriptState> & { importPath: string })[]; folders: string[] };
