@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { REVISION } from '#features/flows/flow-draft';
+import { REVISION } from '#features/git/revision';
 import { GetDraftHandler } from '#features/flows/get-draft/get-draft-handler';
 import { SaveDraftHandler } from '#features/flows/save-draft/save-draft-handler';
 import { defineTool, failed, id, ok } from './tool';

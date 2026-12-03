@@ -79,7 +79,7 @@ export async function getScript(
     return script ? { path: script.path, content: script.content, revision: script.revision } : null;
 }
 
-async function scriptRepoPath(db: Database, workspaceId: string, projectId: string, path: string): Promise<string> {
+export async function scriptRepoPath(db: Database, workspaceId: string, projectId: string, path: string): Promise<string> {
     const [names] = await db.query<{ handle: string; project: string }>(
         'SELECT w.handle, p.name AS project FROM workspaces w JOIN projects p ON p.workspace_id = w.id WHERE w.id = $1 AND p.id = $2',
         [workspaceId, projectId],

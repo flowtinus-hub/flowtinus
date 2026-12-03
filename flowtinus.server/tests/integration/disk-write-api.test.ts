@@ -79,6 +79,28 @@ describe('on a local server the editor and the MCP write to disk', () => {
     const draft = async () => (await call('GET', `/w/sales/flows/${ids.orders}/draft`)).body as { flow: FlowFile; revision: string };
     const versions = async () => (await call('GET', `/w/sales/flows/${ids.orders}/deployments`)).body.versions as unknown[];
     const workingCopy = async () => (await db.query<{ n: number }>('SELECT count(*)::int AS n FROM working_copy'))[0]!.n;
+    const hash = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex');
+    const scripts = `/w/sales/projects/${ids.sales}/scripts`;
+    const script = async (path = 'lib/prices') =>
+        (await call('GET', `${scripts}/content?path=${encodeURIComponent(path)}`)).body as { content: string; revision: string };
+    const saveScript = (revision: unknown, content: string, path = 'lib/prices') =>
+        call('PUT', `${scripts}/content`, { path, content, revision });
+    const mcpClient = async () => {
+        const { token } = newApiToken();
+        await insertApiToken(db, { userId: ANA, name: 'test', token, scopes: API_SCOPES });
+        const client = new Client({ name: 'test', version: '1.0.0' });
+        await client.connect(
+            new StreamableHTTPClientTransport(new URL('http://localhost/mcp'), {
+                requestInit: { headers: { authorization: `Bearer ${token}` } },
+                fetch: (url, init) => Promise.resolve(app.request(String(url), init as RequestInit)),
+            }),
+        );
+        const mcp = async (name: string, args: Record<string, unknown>) => {
+            const result = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: { text: string }[] };
+            return { isError: result.isError, body: JSON.parse(result.content[0]!.text) };
+        };
+        return { client, mcp };
+    };
 
     beforeEach(async () => {
         dir = await mkdtemp(join(tmpdir(), 'flowtinus-disk-write-'));
@@ -143,7 +165,7 @@ describe('on a local server the editor and the MCP write to disk', () => {
         expect(read(paths.orders)).toBe(theirs);
     });
 
-    test("a file that does not read is shown as last applied, its revision the file's hash; a save on it is merged, not written over it", async () => {
+    test("a file that does not read is shown as last applied, its revision the file's hash; a save on it is refused, never written over it", async () => {
         const broken = `<<<<<<< HEAD\n${repoFlowToYaml(twoLogs(ids.orders, 'one', 'dos'))}=======\n>>>>>>> theirs\n`;
         write({ [paths.orders]: broken });
 
@@ -175,12 +197,8 @@ describe('on a local server the editor and the MCP write to disk', () => {
         expect((await call('POST', `/w/sales/projects/${ids.sales}/folders`, { name: 'Daily', parentId: null })).status).toBe(201);
         expect(onDisk('sales/projects/Sales/flows/Daily/.gitkeep')).toBe(true);
 
-        const script = await call('PUT', `/w/sales/projects/${ids.sales}/scripts/content`, {
-            path: 'lib/prices',
-            content: "export const price = 'v2';",
-            revision: 0,
-        });
-        expect(script.status).toBe(200);
+        const saved = await saveScript((await script()).revision, "export const price = 'v2';");
+        expect(saved.status).toBe(200);
         expect(read(paths.prices)).toBe("export const price = 'v2';");
         expect(await workingCopy()).toBe(0);
 
@@ -190,19 +208,7 @@ describe('on a local server the editor and the MCP write to disk', () => {
     });
 
     test("the MCP's save_draft writes to disk; get_flow's revision is the file's hash, a stale one refused", async () => {
-        const { token } = newApiToken();
-        await insertApiToken(db, { userId: ANA, name: 'test', token, scopes: API_SCOPES });
-        const client = new Client({ name: 'test', version: '1.0.0' });
-        await client.connect(
-            new StreamableHTTPClientTransport(new URL('http://localhost/mcp'), {
-                requestInit: { headers: { authorization: `Bearer ${token}` } },
-                fetch: (url, init) => Promise.resolve(app.request(String(url), init as RequestInit)),
-            }),
-        );
-        const mcp = async (name: string, args: Record<string, unknown>) => {
-            const result = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: { text: string }[] };
-            return { isError: result.isError, body: JSON.parse(result.content[0]!.text) };
-        };
+        const { client, mcp } = await mcpClient();
 
         expect(client.getInstructions()).toContain('written to its file on disk');
         expect(client.getInstructions()).not.toContain('which the user commits in the editor');
@@ -225,6 +231,105 @@ describe('on a local server the editor and the MCP write to disk', () => {
         expect(created.isError).toBeFalsy();
         expect(read('sales/projects/Sales/flows/Refunds.flow.yaml')).toContain('message: uno');
         await client.close();
+    });
+
+    describe("a script's revision is its file's hash", () => {
+        const three = (a: string, b: string, c: string) => `const ${a} = 1;\n\nconst ${b} = 2;\n\nconst ${c} = 3;\n`;
+
+        test("a new script answers its file's hash, and two saves in a row both go, the page's own half-typed code too", async () => {
+            const created = await call('POST', scripts, { path: 'lib/tax', kind: 'script' });
+            expect(created.status).toBe(201);
+            const tax = 'sales/projects/Sales/scripts/lib/tax.ts';
+            expect(created.body.revision).toBe(hash(read(tax)));
+
+            const first = await saveScript(created.body.revision, 'export const tax = 1;', 'lib/tax');
+            expect(first.status).toBe(200);
+            expect(first.body.revision).toBe(hash('export const tax = 1;'));
+
+            const second = await saveScript(first.body.revision, 'export const tax = (', 'lib/tax');
+            expect(second.status).toBe(200);
+            expect(read(tax)).toBe('export const tax = (');
+            expect((await script('lib/tax')).revision).toBe(hash('export const tax = ('));
+        });
+
+        test('a save over a change on disk the poller has reconciled is merged, never written over it', async () => {
+            write({ [paths.prices]: three('a', 'b', 'c') });
+            await reconcileDisk({ db, keyring, git: options }, repo);
+            const { revision } = await script();
+            write({ [paths.prices]: three('a', 'b', 'theirs') });
+            await reconcileDisk({ db, keyring, git: options }, repo);
+
+            const saved = await saveScript(revision, three('ours', 'b', 'c'));
+
+            expect(saved.status).toBe(200);
+            expect(read(paths.prices)).toBe(three('ours', 'b', 'theirs'));
+        });
+
+        test("a clean merge is written and answers the hash of the page's text, not the merged one", async () => {
+            write({ [paths.prices]: three('a', 'b', 'c') });
+            await reconcileDisk({ db, keyring, git: options }, repo);
+            const { revision } = await script();
+            write({ [paths.prices]: three('a', 'b', 'theirs') });
+
+            const saved = await saveScript(revision, three('ours', 'b', 'c'));
+
+            expect(saved.status).toBe(200);
+            expect(saved.body.revision).toBe(hash(three('ours', 'b', 'c')));
+            expect((await script()).revision).toBe(hash(three('ours', 'b', 'theirs')));
+        });
+
+        test('a merge that breaks code that compiled is refused, and the disk is untouched', async () => {
+            write({ [paths.prices]: three('a', 'b', 'c') });
+            await reconcileDisk({ db, keyring, git: options }, repo);
+            const { revision } = await script();
+            write({ [paths.prices]: three('a', 'b', 'z') });
+
+            const saved = await saveScript(revision, three('z', 'b', 'c'));
+
+            expect(saved.status).toBe(409);
+            expect(saved.body.error.message).toContain('changed on disk');
+            expect(read(paths.prices)).toBe(three('a', 'b', 'z'));
+        });
+
+        test('a revision with no text behind it, or a count, is refused', async () => {
+            expect((await saveScript(hash('never read'), "export const price = 'v2';")).status).toBe(409);
+            expect((await saveScript(0, "export const price = 'v2';")).status).toBe(409);
+            expect(read(paths.prices)).toBe("export const price = 'v1';");
+        });
+
+        test("the MCP's get_script answers the file's hash, and save_script refuses a stale one with the current revision, merging nothing", async () => {
+            const { client, mcp } = await mcpClient();
+            const got = await mcp('get_script', { projectId: ids.sales, path: 'lib/prices' });
+            expect(got.body.revision).toBe(hash(read(paths.prices)));
+
+            const saved = await mcp('save_script', {
+                projectId: ids.sales,
+                path: 'lib/prices',
+                content: "export const price = 'v2';",
+                expectedRevision: got.body.revision,
+            });
+            expect(saved.isError).toBeFalsy();
+            expect(saved.body.revision).toBe(hash("export const price = 'v2';"));
+
+            const again = await mcp('save_script', {
+                projectId: ids.sales,
+                path: 'lib/prices',
+                content: "export const price = 'v2';\nexport const tax = 1;",
+                expectedRevision: saved.body.revision,
+            });
+            expect(again.isError).toBeFalsy();
+
+            const stale = await mcp('save_script', {
+                projectId: ids.sales,
+                path: 'lib/prices',
+                content: "export const price = 'v3';",
+                expectedRevision: got.body.revision,
+            });
+            expect(stale.isError).toBe(true);
+            expect(stale.body.error).toMatchObject({ code: 'conflict', currentRevision: again.body.revision });
+            expect(read(paths.prices)).toBe("export const price = 'v2';\nexport const tax = 1;");
+            await client.close();
+        });
     });
 
     test('the status gives the branch git has checked out, or the short sha when HEAD is detached', async () => {

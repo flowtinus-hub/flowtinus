@@ -3,6 +3,7 @@ import { insideScriptFolder, normalizeScriptPath, pathCaseClash, scriptContentIs
 import { api, API_WRITE_DONE, type ApiResult } from '@/lib/api';
 import { CHANGES_CHANGED } from '@/data/git/git-api';
 import { keyedStore } from '@/lib/keyed-store';
+import type { Revision } from '@/data/revision';
 import { onScriptsChangedOutside, oneAtATime, sameJson } from '@/data/scripts/scripts-outside';
 
 /*
@@ -20,7 +21,7 @@ import { onScriptsChangedOutside, oneAtATime, sameJson } from '@/data/scripts/sc
 export type ScriptEntry = { path: string; importPath: string; exports: ScriptExport[]; changed?: boolean; conflict?: string };
 
 /** a script's code as loaded (and typed since), and the revision it was read at */
-export type ScriptContent = { code: string; revision: number };
+export type ScriptContent = { code: string; revision: Revision };
 
 export type SaveState = 'saved' | 'unsaved' | 'saving' | 'conflict' | 'error';
 
@@ -140,19 +141,19 @@ export function loadScriptContent(projectId: string, path: string, fresh = false
         return contentLoads.get(k) ?? Promise.resolve();
     }
 
-    const load = api<{ content: string; revision: number }>(`/projects/${projectId}/scripts/content?path=${encodeURIComponent(path)}`).then(
-        result => {
-            contentLoads.delete(k);
-            if (result.ok) {
-                set(projectId, {
-                    contents: {
-                        ...projectScripts(projectId).contents,
-                        [path]: { code: result.value.content, revision: result.value.revision },
-                    },
-                });
-            }
-        },
-    );
+    const load = api<{ content: string; revision: Revision }>(
+        `/projects/${projectId}/scripts/content?path=${encodeURIComponent(path)}`,
+    ).then(result => {
+        contentLoads.delete(k);
+        if (result.ok) {
+            set(projectId, {
+                contents: {
+                    ...projectScripts(projectId).contents,
+                    [path]: { code: result.value.content, revision: result.value.revision },
+                },
+            });
+        }
+    });
     contentLoads.set(k, load);
     return load;
 }
@@ -220,7 +221,7 @@ async function saveNow(projectId: string, path: string) {
     }
 
     set(projectId, { save: 'saving', saveError: undefined });
-    const result = await api<{ revision: number }>(`/projects/${projectId}/scripts/content`, {
+    const result = await api<{ revision: Revision }>(`/projects/${projectId}/scripts/content`, {
         method: 'PUT',
         body: { path, content: content.code, revision: content.revision },
     });
@@ -269,12 +270,12 @@ export function saveScript(projectId: string, path: string, code: string) {
     );
 }
 
-export async function replaceScript(projectId: string, path: string, code: string): Promise<ApiResult<{ revision: number }>> {
-    const read = await api<{ revision: number }>(`/projects/${projectId}/scripts/content?path=${encodeURIComponent(path)}`);
+export async function replaceScript(projectId: string, path: string, code: string): Promise<ApiResult<{ revision: Revision }>> {
+    const read = await api<{ revision: Revision }>(`/projects/${projectId}/scripts/content?path=${encodeURIComponent(path)}`);
     if (!read.ok) {
         return read;
     }
-    return api<{ revision: number }>(`/projects/${projectId}/scripts/content`, {
+    return api<{ revision: Revision }>(`/projects/${projectId}/scripts/content`, {
         method: 'PUT',
         body: { path, content: code, revision: read.value.revision },
     });
@@ -357,7 +358,7 @@ async function reloadProjectFromOutside(projectId: string) {
         loaded
             .filter(([path]) => !edited.has(key(projectId, path)))
             .map(async ([path]) => {
-                const content = await api<{ content: string; revision: number }>(
+                const content = await api<{ content: string; revision: Revision }>(
                     `/projects/${projectId}/scripts/content?path=${encodeURIComponent(path)}`,
                 );
                 return [path, content] as const;

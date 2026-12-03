@@ -1,5 +1,7 @@
 import { createScriptOnBranch, deleteScriptOnBranch, moveScriptOnBranch, saveScriptOnBranch } from '#features/git/branch-edits';
 import { inWorkingCopy } from '#features/git/disk-write';
+import { localRepoOf } from '#features/git/local-server';
+import { fileHash, REVISION, savesCounted, type Revision } from '#features/git/revision';
 import { refuseOffEditableBranch } from '#features/git/current-branch';
 import { z } from 'zod';
 import { changeTree } from '#features/git/git-first';
@@ -13,6 +15,7 @@ import { requireRole } from '#shared/use-cases/require-role';
 import type { UseCaseHandler } from '#shared/use-cases/use-case-handler';
 import { fail, success, type UseCaseResult } from '#shared/use-cases/use-case-result';
 import { validate } from '#shared/use-cases/validate';
+import { readDiskScript, saveDiskScript } from './disk-script';
 import { allFolders, deleteScriptPath, getScript, importPathIn, listScripts, moveScriptPath, newPathIssue, editingScope, scriptUsage, writeScript, type ScriptEntry, type ScriptUsage } from './script-store';
 
 const projectId = z.uuid('Invalid');
@@ -58,8 +61,8 @@ export class ListScriptsHandler implements UseCaseHandler<ScriptsView> {
     }
 }
 
-export class CreateScriptPathHandler implements UseCaseHandler<{ path: string; revision: number }> {
-    async handle(input: unknown, ctx: UseCaseContext): Promise<UseCaseResult<{ path: string; revision: number }>> {
+export class CreateScriptPathHandler implements UseCaseHandler<{ path: string; revision: Revision }> {
+    async handle(input: unknown, ctx: UseCaseContext): Promise<UseCaseResult<{ path: string; revision: Revision }>> {
         const denied = requireRole(ctx, 'editor');
         if (denied) {
             return denied;
@@ -118,27 +121,36 @@ export class CreateScriptPathHandler implements UseCaseHandler<{ path: string; r
         }
 
         const revision = await changeTree(ctx, db => writeScript(db, ctx.workspaceId, id, target, code, ctx.userId));
+        const root = localRepoOf(ctx.git);
+        if (root) {
+            return success({ path: target, revision: (await readDiskScript(ctx, root, id, { path: target, content: code })).revision });
+        }
         return success({ path: target, revision: revision ?? 0 });
     }
 }
 
-export class SaveScriptHandler implements UseCaseHandler<{ revision: number }> {
-    async handle(input: unknown, ctx: UseCaseContext): Promise<UseCaseResult<{ revision: number }>> {
+export class SaveScriptHandler implements UseCaseHandler<{ revision: Revision }> {
+    async handle(input: unknown, ctx: UseCaseContext): Promise<UseCaseResult<{ revision: Revision }>> {
         const denied = requireRole(ctx, 'editor');
         if (denied) {
             return denied;
         }
 
-        const parsed = validate(z.object({ projectId, path, content: z.string(), revision: z.number().int().min(0) }), input);
+        const parsed = validate(z.object({ projectId, path, content: z.string(), revision: REVISION }), input);
         if (!parsed.ok) {
             return parsed;
         }
 
         const { projectId: id, path: target, content, revision } = parsed.value;
+        const counted = savesCounted(revision);
         const branch = await workBranch(ctx);
         if (branch) {
             const large = scriptContentIssue(content);
-            return large ? tooLarge(large) : saveScriptOnBranch(ctx, branch, parsed.value);
+            return large
+                ? tooLarge(large)
+                : counted === null
+                  ? conflict()
+                  : saveScriptOnBranch(ctx, branch, { ...parsed.value, revision: counted });
         }
         await refuseOffEditableBranch(ctx.db, ctx.workspaceId, ctx.userId);
         const missing = await requireActiveProject(ctx, id);
@@ -154,7 +166,14 @@ export class SaveScriptHandler implements UseCaseHandler<{ revision: number }> {
         if (!(await getScript(ctx.db, ctx.workspaceId, id, target))) {
             return fail('not-found', 'Script not found.');
         }
-        const saved = await inWorkingCopy(ctx, db => writeScript(db, ctx.workspaceId, id, target, content, ctx.userId, revision));
+        const root = localRepoOf(ctx.git);
+        if (root) {
+            return saveDiskScript(ctx, root, id, target, content, fileHash(revision));
+        }
+        if (counted === null) {
+            return conflict();
+        }
+        const saved = await inWorkingCopy(ctx, db => writeScript(db, ctx.workspaceId, id, target, content, ctx.userId, counted));
         return saved === null ? conflict() : success({ revision: saved });
     }
 }
@@ -255,7 +274,7 @@ export class ScriptUsageHandler implements UseCaseHandler<ScriptUsage> {
     }
 }
 
-type ScriptView = { path: string; importPath: string; content: string; revision: number };
+type ScriptView = { path: string; importPath: string; content: string; revision: Revision };
 
 export class GetScriptHandler implements UseCaseHandler<ScriptView> {
     async handle(input: unknown, ctx: UseCaseContext): Promise<UseCaseResult<ScriptView>> {
@@ -277,7 +296,9 @@ export class GetScriptHandler implements UseCaseHandler<ScriptView> {
         if (!script) {
             return fail('not-found', 'Script not found.');
         }
+        const root = branch ? null : localRepoOf(ctx.git);
+        const read = root ? { ...script, ...(await readDiskScript(ctx, root, parsed.value.projectId, script)) } : script;
         const scope = await editingScope(ctx, branch);
-        return success({ ...script, importPath: importPathIn(scope, parsed.value.projectId, script.path) });
+        return success({ ...read, importPath: importPathIn(scope, parsed.value.projectId, script.path) });
     }
 }

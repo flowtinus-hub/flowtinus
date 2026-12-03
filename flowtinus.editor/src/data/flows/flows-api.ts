@@ -1,6 +1,7 @@
 import type { FlowCall, FlowFile, ScriptUse, RunProgress, RunRecord } from '@flowtinus/core';
 import { api, type ApiResult } from '@/lib/api';
 import type { Flow, Folder, ProjectContents } from './flow';
+import type { Revision } from '@/data/revision';
 
 /*
  * A project's folders and flows on flowtinus.server. Folders only arrange the flows: moving or renaming a flow keeps its
@@ -78,8 +79,6 @@ export function deleteFolder(id: string): Promise<ApiResult<{ id: string; flows:
 // ---- flows
 
 /** the draft the editor opens: the core's flow file and the revision it is at (on a local server, the hash of its text) */
-export type Revision = number | string;
-
 export type FlowDraft = { flow: FlowFile; revision: Revision };
 
 export function getDraft(id: string): Promise<ApiResult<FlowDraft>> {
