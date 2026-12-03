@@ -4,9 +4,11 @@ import * as monaco from 'monaco-editor';
 import editorWorker from 'monaco-editor/editor/editor.worker?worker';
 import tsWorker from 'monaco-editor/language/typescript/ts.worker?worker';
 import { boundNames, SCRIPT_IMPORT_ROOT, scriptImportLine, scriptImportOfModule, scriptImports, scriptModuleUri } from '@flowtinus/core';
-import { loadedProjects, loadScriptContent, projectScripts, useProjectScripts, watchScripts } from '@/data/scripts/scripts-store';
+import { loadedProjects, loadScriptContent, projectScripts, SCRIPTS_CHANGED_OUTSIDE, useProjectScripts, watchScripts } from '@/data/scripts/scripts-store';
 import { allScripts, scriptByImport, useWorkspaceScripts, watchWorkspaceScripts, workspaceScripts, type WorkspaceScript } from '@/data/scripts/workspace-scripts';
 import { useWorkspaceHandle } from '@/data/workspaces/use-workspace';
+import { useHostDocument } from '@/host/host';
+import { useLocalServer } from '@/lib/server-connection';
 
 self.MonacoEnvironment = {
     getWorker: (_, label) => (label === 'typescript' || label === 'javascript' ? new tsWorker() : new editorWorker()),
@@ -263,11 +265,42 @@ ${path}`);
     monaco.editor.getModels().forEach(loadImports);
 }
 
+const FOLLOW_DISK_MS = 2_000;
+
+const followOutside = () => window.dispatchEvent(new Event(SCRIPTS_CHANGED_OUTSIDE));
+const onVisible = () => document.visibilityState === 'visible' && followOutside();
+let following = 0;
+let polling = 0;
+let poll: ReturnType<typeof setInterval> | undefined;
+
+function startFollowing(local: boolean) {
+    if (following++ === 0) {
+        window.addEventListener('focus', followOutside);
+        document.addEventListener('visibilitychange', onVisible);
+    }
+    if (local && polling++ === 0) {
+        poll = setInterval(() => !document.hidden && followOutside(), FOLLOW_DISK_MS);
+    }
+    return () => {
+        if (--following === 0) {
+            window.removeEventListener('focus', followOutside);
+            document.removeEventListener('visibilitychange', onVisible);
+        }
+        if (local && --polling === 0) {
+            clearInterval(poll);
+        }
+    };
+}
+
 /** keeps the workspace's scripts (the ones loaded) as Monaco models while an editor that uses them is open */
 export function useScriptModels(projectId: string) {
     useProjectScripts(projectId);
     useWorkspaceScripts();
     const workspace = useWorkspaceHandle();
+    // a host document is the extension's webview, which follows its own scriptsChanged (its /health says local too)
+    const hosted = useHostDocument() !== null;
+    const local = useLocalServer();
+    useEffect(() => (hosted ? undefined : startFollowing(local)), [hosted, local]);
     useEffect(() => {
         currentWorkspace = workspace;
         syncScriptModels();
