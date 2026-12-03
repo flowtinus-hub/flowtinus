@@ -1,5 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { repoEntry } from '@flowtinus/core';
+import { syntaxError } from '#features/scripts/script-syntax';
 import type { Database } from '#shared/database/database';
 import type { UseCaseContext } from '#shared/use-cases/use-case-context';
 import { UseCaseFailure } from '#shared/use-cases/use-case-failure';
@@ -21,6 +23,10 @@ export function readDiskText(root: string, path: string): string | null {
 
 const sameText = (path: string, a: string, b: string) => a === b || canonical(path, a) === canonical(path, b);
 
+// a script is saved as it is typed, half-typed lines included: a merge is refused only for an error it brought
+const mergeBroke = (path: string, ours: string, merged: string) =>
+    repoEntry(path).kind === 'script' && syntaxError(merged) !== null && syntaxError(ours) === null;
+
 async function textToWrite(root: string, change: DiskChange): Promise<{ text: string | null } | null> {
     const { path, text, base, was = path } = change;
     const theirs = readDiskText(root, was);
@@ -35,7 +41,7 @@ async function textToWrite(root: string, change: DiskChange): Promise<{ text: st
         return theirs !== null && text !== null && sameText(path, theirs, text) ? { text } : null;
     }
     const merged = await mergeText(canonical(path, text), canonical(was, base), canonical(was, theirs));
-    return merged !== null && mergedIsValid(path, merged) ? { text: merged } : null;
+    return merged !== null && mergedIsValid(path, merged) && !mergeBroke(path, text, merged) ? { text: merged } : null;
 }
 
 function prune(root: string, path: string): void {

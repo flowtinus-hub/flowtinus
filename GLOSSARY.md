@@ -206,6 +206,10 @@ _Avoid_: Local mode, dev server, DEV (an environment)
 The VS Code extension: the editor's screen on a developer's own clone, writing the canonical form into the files, with what needs a server (Run, a run's results) going to the local server.
 _Avoid_: Plugin, VS Code editor
 
+**Revision**:
+What a save of a flow or a script says it was based on, so that a change made since is noticed. On a local server it is the file's text as read (the same text, the same revision), so a change on disk counts whoever made it; elsewhere it counts the saves.
+_Avoid_: Version, etag
+
 ### Scripts
 
 **Handle**:

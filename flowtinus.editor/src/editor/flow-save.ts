@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Edge, Node } from '@xyflow/react';
 import type { FlowFile } from '@flowtinus/core';
-import { getDraft, getPins, saveDraft, setPin, unpin, type Pinned, type Revision } from '@/data/flows/flows-api';
+import { getDraft, getPins, saveDraft, setPin, unpin, type Pinned } from '@/data/flows/flows-api';
+import type { Revision } from '@/data/revision';
 import type { ApiError } from '@/lib/api';
 import { useLocalServer, useServerConnection } from '@/lib/server-connection';
 import { useHostDocument } from '@/host/host';

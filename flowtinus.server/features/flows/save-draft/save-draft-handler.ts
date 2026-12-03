@@ -9,7 +9,8 @@ import { requireRole } from '#shared/use-cases/require-role';
 import type { UseCaseHandler } from '#shared/use-cases/use-case-handler';
 import { fail, success, type UseCaseResult } from '#shared/use-cases/use-case-result';
 import { validate } from '#shared/use-cases/validate';
-import { fileHash, REVISION, savesCounted, writeDraft, type Revision } from '../flow-draft';
+import { fileHash, REVISION, savesCounted, type Revision } from '#features/git/revision';
+import { writeDraft } from '../flow-draft';
 import { saveDiskDraft } from '../disk-draft';
 import { localRepoOf } from '#features/git/local-server';
 
