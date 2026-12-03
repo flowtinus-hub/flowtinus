@@ -403,14 +403,8 @@ async function reloadProjectFromOutside(projectId: string) {
     }
 }
 
-/** an edit not saved stays */
-const reloadScriptsFromOutside = oneAtATime(() =>
-    Promise.all(
-        loadedProjects()
-            .filter(id => projectScripts(id).status === 'ready')
-            .map(reloadProjectFromOutside),
-    ),
-);
+/** an edit not saved stays; a project met only through an import (never listed, so still loading) follows too */
+const reloadScriptsFromOutside = oneAtATime(() => Promise.all(loadedProjects().map(reloadProjectFromOutside)));
 
 if (typeof window !== 'undefined') {
     onScriptsChangedOutside(() => void reloadScriptsFromOutside());
