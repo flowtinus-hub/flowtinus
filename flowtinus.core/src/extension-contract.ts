@@ -1,0 +1,1 @@
+export const EXTENSION_CONTRACT_VERSION = 1;

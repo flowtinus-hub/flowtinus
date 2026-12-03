@@ -196,9 +196,9 @@ describe('turning git on, an empty workspace imports the workspace its branch ho
         const loadOrders = `${handle}/projects/Sales/flows/Daily/Load orders.flow.yaml`;
         expect(imported.body.warnings).toEqual([
             { path: `${handle}/connections/Warehouse.yaml`, message: 'The connection "Warehouse" is not configured on this server.' },
-            { path: '.gitattributes', message: 'The repository has no .gitattributes: a clone on Windows may get CRLF line endings.' },
             { path: loadOrders, message: 'The secret "token" has no value on this server.' },
             { path: loadOrders, message: 'The variable "region" has no value on this server.' },
+            { path: '.gitattributes', message: 'The repository has no .gitattributes: a clone on Windows may get CRLF line endings.' },
         ]);
         expect(git(repo, 'log', '-1', '--format=%an|%s', 'dev')).toBe(`Ana|Canonical form of ${handle}`);
         expect(git(repo, 'diff', '--name-only', 'dev~1', 'dev')).toBe('.gitattributes');

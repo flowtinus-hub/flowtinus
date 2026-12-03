@@ -1,28 +1,47 @@
 import { parse, parseDocument, visit } from 'yaml';
 import { startConfig } from '../components/built-in/start';
 import { START } from '#engine/constants';
-import { toExecutableFlow, type FlowFile } from '../flows/flow-file';
+import { toExecutableFlow } from '../flows/flow-file';
 import { flowResources } from '../flows/flow-resources';
 import { fileNameIssue, nameKey, REPO_PATH_MAX, type NameKind } from '../names/file-name';
 import { handleOf, handleTakenMessage } from '../names/handle';
-import { scriptImport, scriptPathIssue } from '../scripts/script-path';
-import { cronError } from '../triggers/triggers';
+import { relativeImports, scriptImport, scriptPathIssue } from '../scripts/script-path';
+import { cronError, type TriggerKind } from '../triggers/triggers';
 import { flowCalls, flowScriptUses, scriptLinks } from '../validation/flow-dependencies';
 import { connectionFromYaml, isRepoId, projectFromYaml, repoFlowFromYaml, workspaceFromYaml, type RepoFileResult, type RepoFlow } from './repo-files';
-import { repoEntry } from './repo-layout';
+import { repoEntry, type RepoEntry } from './repo-layout';
 import { REPO_SCHEMAS } from './repo-schemas';
+
+// none without a server (the CLI): the warnings only a server can give are left out
+export type RepoEnvironment = { connections: string[]; secrets: string[]; variables: string[] };
 
 export type WorkspaceTree = {
     workspace: string;
     files: Record<string, string>;
-    // none without a server (the CLI): the warnings only a server can give are left out
-    environment?: { connections: string[]; secrets: string[]; variables: string[] };
+    environment?: RepoEnvironment;
     archivedProjects?: string[];
 };
 
-export type TreeIssue = { path: string; message: string };
+export type TreeIssue = { path: string; message: string; line?: number };
 
 export type TreeValidation = { errors: TreeIssue[]; warnings: TreeIssue[] };
+
+export type RepoFileFacts = {
+    path: string;
+    entry: RepoEntry;
+    id?: string;
+    name?: string;
+    triggers: { kind: TriggerKind; id: string }[];
+    script?: string;
+    references: {
+        connections: { nodeId: string; id: string }[];
+        flows: { nodeId: string; id: string }[];
+        scripts: { nodeId: string; path: string }[];
+        imports: string[];
+    };
+};
+
+export type RepoFileValidation = TreeValidation & { facts: RepoFileFacts };
 
 type Schema = { properties?: Record<string, Schema>; additionalProperties?: boolean; items?: Schema };
 
@@ -69,50 +88,78 @@ export function hasComment(text: string): boolean {
     return found;
 }
 
-export function validateWorkspaceTree({ workspace, files, environment, archivedProjects = [] }: WorkspaceTree): TreeValidation {
+function relativeImportTarget(workspace: string, from: string, specifier: string): string | null {
+    const parts = from.split('/').slice(0, -1);
+    for (const part of specifier.replace(/\.(ts|js)$/, '').split('/')) {
+        if (part === '..') {
+            if (parts.pop() === undefined) {
+                return null;
+            }
+        } else if (part !== '.') {
+            parts.push(part);
+        }
+    }
+    const entry = repoEntry(`${parts.join('/')}.ts`);
+    return entry.kind === 'script' && entry.workspace === workspace ? scriptImport(workspace, handleOf(entry.project), entry.path) : null;
+}
+
+export function relativeScriptImports(path: string, text: string): { specifier: string; line: number; target: string | null }[] {
+    const entry = repoEntry(path);
+    if (entry.kind !== 'script') {
+        return [];
+    }
+    return relativeImports(text).map(({ specifier, line }) => ({
+        specifier,
+        line,
+        target: relativeImportTarget(entry.workspace, path, specifier),
+    }));
+}
+
+export function validateRepoFile(path: string, text: string, environment?: RepoEnvironment): RepoFileValidation {
+    const entry = repoEntry(path);
     const errors: TreeIssue[] = [];
     const warnings: TreeIssue[] = [];
-    const read = <T>(path: string, result: RepoFileResult<T>, schema: string): T | undefined => {
+    const facts: RepoFileFacts = { path, entry, triggers: [], references: { connections: [], flows: [], scripts: [], imports: [] } };
+    const read = <T>(result: RepoFileResult<T>, schema: string): T | undefined => {
         if (!result.ok) {
             errors.push(...result.errors.map(message => ({ path, message })));
             return undefined;
         }
-        errors.push(...unknownKeyErrors(files[path]!, schema).map(message => ({ path, message })));
+        errors.push(...unknownKeyErrors(text, schema).map(message => ({ path, message })));
         return result.value;
     };
-
-    const ids = { connection: new Map<string, string>(), project: new Map<string, string>(), flow: new Map<string, string>() };
-    // the id of a file its reader refuses still counts: what refers to it is not in error too
-    const identify = (kind: keyof typeof ids, path: string) => {
-        const data = yamlOf(files[path]!);
+    const identify = () => {
+        const data = yamlOf(text);
         const id = isObject(data) && typeof data.id === 'string' && data.id !== '' ? data.id : undefined;
-        if (id === undefined) {
-            return;
-        }
-        if (!isRepoId(id)) {
+        if (id !== undefined && !isRepoId(id)) {
             errors.push({ path, message: `The id "${id}" is not a UUID in lower case.` });
         }
-        const first = ids[kind].get(id);
-        if (first === undefined) {
-            ids[kind].set(id, path);
-        } else {
-            errors.push({ path, message: `The id "${id}" is also in ${first}.` });
+        facts.id = id;
+    };
+    const checkName = (where: string, name: string, kind: NameKind) => {
+        const issue = fileNameIssue(name, kind);
+        if (issue) {
+            errors.push({ path: where, message: `The ${kind} name "${name}" is not valid: ${issue}.` });
         }
     };
-
-    const triggers = new Map<string, string>();
-    const checkTriggers = (path: string, { flow, schedules, webhooks }: RepoFlow) => {
+    const checkScriptPath = (scriptPath: string) => {
+        const issue = scriptPathIssue(scriptPath);
+        if (issue) {
+            errors.push({ path, message: `The script path "${scriptPath}" is not valid: ${issue}` });
+        }
+    };
+    const checkTriggers = ({ flow, schedules, webhooks }: RepoFlow) => {
         const all = [...schedules.map(t => ['schedule', t] as const), ...webhooks.map(t => ['webhook', t] as const)];
+        const seen = new Set<string>();
         for (const [kind, { id }] of all) {
-            const first = triggers.get(id);
-            if (first !== undefined) {
-                const where = first === path ? 'used more than once in this file' : `also in ${first}`;
-                errors.push({ path, message: `The ${kind} id "${id}" is ${where}.` });
+            if (seen.has(id)) {
+                errors.push({ path, message: `The ${kind} id "${id}" is used more than once in this file.` });
             }
-            triggers.set(id, first ?? path);
+            seen.add(id);
             if (!isRepoId(id)) {
                 errors.push({ path, message: `The ${kind} id "${id}" is not a UUID in lower case.` });
             }
+            facts.triggers.push({ kind, id });
         }
         const start = startConfig(flow.nodes.find(n => n.type === START)?.config ?? {});
         for (const { id, cron, timezone, parameters, input } of schedules) {
@@ -129,27 +176,101 @@ export function validateWorkspaceTree({ workspace, files, environment, archivedP
         }
     };
 
-    const flows: { path: string; project: string; flow: FlowFile }[] = [];
-    const scripts = new Map<string, { path: string; content: string }>();
-
-    const workspaceFile = `${workspace}/workspace.yaml`;
-    if (!(workspaceFile in files)) {
-        errors.push({ path: workspaceFile, message: 'The workspace has no workspace.yaml.' });
+    if ('project' in entry) {
+        checkName(`${entry.workspace}/projects/${entry.project}`, entry.project, 'project');
     }
-    const checked = new Set<string>();
-    const checkName = (where: string, name: string, kind: NameKind) => {
-        const issue = checked.has(where) ? undefined : fileNameIssue(name, kind);
-        checked.add(where);
-        if (issue) {
-            errors.push({ path: where, message: `The ${kind} name "${name}" is not valid: ${issue}.` });
+    if ('folders' in entry) {
+        entry.folders.forEach((folder, i) =>
+            checkName([entry.workspace, 'projects', entry.project, 'flows', ...entry.folders.slice(0, i + 1)].join('/'), folder, 'folder'),
+        );
+    }
+    if (path.length > REPO_PATH_MAX) {
+        errors.push({
+            path,
+            message: `The path has ${path.length} characters (at most ${REPO_PATH_MAX}), too long for a clone on Windows.`,
+        });
+    }
+
+    if (entry.kind === 'workspace') {
+        read(workspaceFromYaml(text), 'workspace.schema.json');
+    } else if (entry.kind === 'connection') {
+        facts.name = entry.name;
+        checkName(path, entry.name, 'connection');
+        const connection = read(connectionFromYaml(text), 'connection.schema.json');
+        identify();
+        if (connection && environment && !environment.connections.includes(connection.id)) {
+            warnings.push({ path, message: `The connection "${entry.name}" is not configured on this server.` });
         }
-    };
-    const checkScriptPath = (where: string, scriptPath: string) => {
-        const issue = scriptPathIssue(scriptPath);
-        if (issue) {
-            errors.push({ path: where, message: `The script path "${scriptPath}" is not valid: ${issue}` });
+    } else if (entry.kind === 'project') {
+        facts.name = entry.project;
+        read(projectFromYaml(text), 'project.schema.json');
+        identify();
+    } else if (entry.kind === 'flow') {
+        facts.name = entry.name;
+        checkName(path, entry.name, 'flow');
+        const repoFlow = read(repoFlowFromYaml(text, entry.name), 'flow.schema.json');
+        identify();
+        if (repoFlow) {
+            const { flow } = repoFlow;
+            checkTriggers(repoFlow);
+            if (hasComment(text)) {
+                warnings.push({
+                    path,
+                    message: "It has a comment, which the app's next save drops: a node's notes keep what a comment would.",
+                });
+            }
+            const executable = toExecutableFlow(flow, entry.project);
+            facts.references.flows = flowCalls([executable]).map(c => ({ nodeId: c.nodeId, id: c.to }));
+            facts.references.scripts = flowScriptUses([executable]).map(u => ({ nodeId: u.nodeId, path: u.path }));
+            facts.references.connections = flow.nodes.flatMap(node =>
+                flowResources({ ...flow, nodes: [node] }).connectionIds.map(id => ({ nodeId: node.id, id })),
+            );
+            if (environment) {
+                const { secrets, variables } = flowResources(flow);
+                for (const name of secrets.filter(name => !environment.secrets.includes(name))) {
+                    warnings.push({ path, message: `The secret "${name}" has no value on this server.` });
+                }
+                for (const name of variables.filter(name => !environment.variables.includes(name))) {
+                    warnings.push({ path, message: `The variable "${name}" has no value on this server.` });
+                }
+            }
         }
-    };
+    } else if (entry.kind === 'script') {
+        checkScriptPath(entry.path);
+        const script = scriptImport(entry.workspace, handleOf(entry.project), entry.path);
+        facts.script = script;
+        facts.references.imports = scriptLinks([{ path: script, content: text }]).map(link => link.to);
+        for (const { specifier, line, target } of relativeScriptImports(path, text)) {
+            const instead = target
+                ? `"${target}"`
+                : `a script of this workspace by its ${scriptImport(entry.workspace, '<project>', '<path>')} path`;
+            errors.push({
+                path,
+                line,
+                message: `It imports "${specifier}" by a relative path, which fails when the script runs: import ${instead} instead.`,
+            });
+        }
+    } else if (entry.kind === 'scriptFolder') {
+        checkScriptPath(entry.path);
+    } else if (entry.kind === 'unknown') {
+        warnings.push({ path, message: 'It is not part of the repository format: it is left out.' });
+    }
+    return { errors, warnings, facts };
+}
+
+export function validateTreeFacts({
+    workspace,
+    facts,
+    archivedProjects = [],
+}: {
+    workspace: string;
+    facts: RepoFileFacts[];
+    archivedProjects?: string[];
+}): TreeValidation {
+    const errors: TreeIssue[] = [];
+    const warnings: TreeIssue[] = [];
+    const paths = new Set(facts.map(f => f.path));
+
     const seen = new Map<string, string>();
     const clashed = new Set<string>();
     const checkCase = (path: string) => {
@@ -166,75 +287,49 @@ export function validateWorkspaceTree({ workspace, files, environment, archivedP
             }
         }
     };
-
+    const ids = { connection: new Map<string, string>(), project: new Map<string, string>(), flow: new Map<string, string>() };
+    const triggers = new Map<string, string>();
+    const scripts = new Map<string, string>();
     const projects = new Set<string>();
-    for (const [path, text] of Object.entries(files)) {
-        const entry = repoEntry(path);
-        if (entry.kind !== 'gitattributes' && !path.startsWith(`${workspace}/`)) {
-            continue;
-        }
+    for (const { path, entry, id, triggers: own, script } of facts) {
+        checkCase(path);
         if ('project' in entry) {
             projects.add(entry.project);
-            checkName(`${workspace}/projects/${entry.project}`, entry.project, 'project');
         }
-        if ('folders' in entry) {
-            entry.folders.forEach((folder, i) =>
-                checkName([workspace, 'projects', entry.project, 'flows', ...entry.folders.slice(0, i + 1)].join('/'), folder, 'folder'),
-            );
-        }
-        checkCase(path);
-        if (path.length > REPO_PATH_MAX) {
-            errors.push({
-                path,
-                message: `The path has ${path.length} characters (at most ${REPO_PATH_MAX}), too long for a clone on Windows.`,
-            });
-        }
-
-        if (entry.kind === 'workspace') {
-            read(path, workspaceFromYaml(text), 'workspace.schema.json');
-        } else if (entry.kind === 'connection') {
-            checkName(path, entry.name, 'connection');
-            const connection = read(path, connectionFromYaml(text), 'connection.schema.json');
-            identify('connection', path);
-            if (connection && environment && !environment.connections.includes(connection.id)) {
-                warnings.push({ path, message: `The connection "${entry.name}" is not configured on this server.` });
+        if (id !== undefined && (entry.kind === 'connection' || entry.kind === 'project' || entry.kind === 'flow')) {
+            const first = ids[entry.kind].get(id);
+            if (first === undefined) {
+                ids[entry.kind].set(id, path);
+            } else {
+                errors.push({ path, message: `The id "${id}" is also in ${first}.` });
             }
-        } else if (entry.kind === 'project') {
-            read(path, projectFromYaml(text), 'project.schema.json');
-            identify('project', path);
-        } else if (entry.kind === 'flow') {
-            checkName(path, entry.name, 'flow');
-            const repoFlow = read(path, repoFlowFromYaml(text, entry.name), 'flow.schema.json');
-            identify('flow', path);
-            if (repoFlow) {
-                flows.push({ path, project: entry.project, flow: repoFlow.flow });
-                checkTriggers(path, repoFlow);
-                if (hasComment(text)) {
-                    warnings.push({
-                        path,
-                        message: "It has a comment, which the app's next save drops: a node's notes keep what a comment would.",
-                    });
-                }
+        }
+        for (const { kind, id } of own) {
+            const first = triggers.get(id);
+            if (first === undefined) {
+                triggers.set(id, path);
+            } else if (first !== path) {
+                errors.push({ path, message: `The ${kind} id "${id}" is also in ${first}.` });
             }
-        } else if (entry.kind === 'script') {
-            checkScriptPath(path, entry.path);
-            scripts.set(scriptImport(workspace, handleOf(entry.project), entry.path), { path, content: text });
-        } else if (entry.kind === 'scriptFolder') {
-            checkScriptPath(path, entry.path);
-        } else if (entry.kind === 'unknown') {
-            warnings.push({ path, message: 'It is not part of the repository format: it is left out.' });
+        }
+        if (script !== undefined) {
+            scripts.set(script, path);
         }
     }
-    if (!('.gitattributes' in files)) {
+
+    const workspaceFile = `${workspace}/workspace.yaml`;
+    if (!paths.has(workspaceFile)) {
+        errors.push({ path: workspaceFile, message: 'The workspace has no workspace.yaml.' });
+    }
+    if (!paths.has('.gitattributes')) {
         warnings.push({
             path: '.gitattributes',
             message: 'The repository has no .gitattributes: a clone on Windows may get CRLF line endings.',
         });
     }
-
     for (const project of projects) {
         const path = `${workspace}/projects/${project}/project.yaml`;
-        if (!(path in files)) {
+        if (!paths.has(path)) {
             errors.push({ path, message: 'The project has no project.yaml (it holds its id).' });
         }
     }
@@ -251,37 +346,82 @@ export function validateWorkspaceTree({ workspace, files, environment, archivedP
             errors.push({ path: `${workspace}/projects/${project}`, message: handleTakenMessage(project, holder) });
         }
     }
-    for (const { path, project, flow } of flows) {
-        const executable = toExecutableFlow(flow, project);
-        for (const call of flowCalls([executable]).filter(c => !ids.flow.has(c.to))) {
-            errors.push({ path, message: `Node "${call.nodeId}" calls the flow "${call.to}", which is not in the workspace.` });
+    for (const { path, references } of facts) {
+        for (const call of references.flows.filter(c => !ids.flow.has(c.id))) {
+            errors.push({ path, message: `Node "${call.nodeId}" calls the flow "${call.id}", which is not in the workspace.` });
         }
-        for (const use of flowScriptUses([executable]).filter(u => !scripts.has(u.path))) {
+        for (const use of references.scripts.filter(u => !scripts.has(u.path))) {
             errors.push({ path, message: `Node "${use.nodeId}" uses the script "${use.path}", which is not in the workspace.` });
         }
-        for (const node of flow.nodes) {
-            for (const id of flowResources({ ...flow, nodes: [node] }).connectionIds.filter(id => !ids.connection.has(id))) {
-                errors.push({
-                    path,
-                    message: `Node "${node.id}" uses the connection "${id}", which is not declared in ${workspace}/connections.`,
-                });
-            }
-        }
-        if (environment) {
-            const { secrets, variables } = flowResources(flow);
-            for (const name of secrets.filter(name => !environment.secrets.includes(name))) {
-                warnings.push({ path, message: `The secret "${name}" has no value on this server.` });
-            }
-            for (const name of variables.filter(name => !environment.variables.includes(name))) {
-                warnings.push({ path, message: `The variable "${name}" has no value on this server.` });
-            }
+        for (const use of references.connections.filter(c => !ids.connection.has(c.id))) {
+            errors.push({
+                path,
+                message: `Node "${use.nodeId}" uses the connection "${use.id}", which is not declared in ${workspace}/connections.`,
+            });
         }
     }
-    for (const link of scriptLinks([...scripts].map(([path, s]) => ({ path, content: s.content }))).filter(l => !scripts.has(l.to))) {
-        errors.push({
-            path: scripts.get(link.from)!.path,
-            message: `It imports the script "${link.to}", which is not in the workspace.`,
-        });
+    for (const { path, references } of facts) {
+        for (const to of references.imports.filter(to => !scripts.has(to))) {
+            errors.push({ path, message: `It imports the script "${to}", which is not in the workspace.` });
+        }
     }
     return { errors, warnings };
 }
+
+// in tree order: a changed file keeps its place, an added one comes last, as in WorkspaceTree.files
+export type TreeIndex = {
+    issues(): TreeValidation;
+    // a file added or changed
+    change(path: string, text: string): void;
+    remove(path: string): void;
+    // on a bulk change: a checkout, a pull, a merge, many files at once
+    rebuild(tree: WorkspaceTree): void;
+};
+
+export function treeIndex(initial: WorkspaceTree): TreeIndex {
+    let tree = initial;
+    const results = new Map<string, RepoFileValidation>();
+    const change = (path: string, text: string) => {
+        if (path === '.gitattributes' || path.startsWith(`${tree.workspace}/`)) {
+            results.set(path, validateRepoFile(path, text, tree.environment));
+        }
+    };
+    const rebuild = (next: WorkspaceTree) => {
+        tree = next;
+        results.clear();
+        for (const [path, text] of Object.entries(next.files)) {
+            change(path, text);
+        }
+    };
+    rebuild(initial);
+    return {
+        change,
+        rebuild,
+        remove(path) {
+            results.delete(path);
+        },
+        issues() {
+            const files = [...results.values()];
+            const cross = validateTreeFacts({
+                workspace: tree.workspace,
+                facts: files.map(r => r.facts),
+                archivedProjects: tree.archivedProjects,
+            });
+            // a project's or a folder's name issue comes from each of its files: the tree gives it once
+            const once = (issues: TreeIssue[][]) => {
+                const given = new Set<string>();
+                return issues.flatMap(own => {
+                    const fresh = own.filter(i => !given.has(JSON.stringify(i)));
+                    own.forEach(i => given.add(JSON.stringify(i)));
+                    return fresh;
+                });
+            };
+            return {
+                errors: [...once(files.map(r => r.errors)), ...cross.errors],
+                warnings: [...once(files.map(r => r.warnings)), ...cross.warnings],
+            };
+        },
+    };
+}
+
+export const validateWorkspaceTree = (tree: WorkspaceTree): TreeValidation => treeIndex(tree).issues();

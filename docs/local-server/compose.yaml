@@ -44,7 +44,7 @@ services:
   server:
     <<: *server
     ports:
-      - '5190:5190'
+      - '127.0.0.1:5190:5190'
     healthcheck:
       test: ['CMD', 'bun', '-e', "fetch('http://localhost:5190/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 10s

@@ -17,7 +17,7 @@ export function SaveStatus({
     save: DraftSave | null;
     archived?: { onRestore: () => void; restoring: boolean; error?: string };
     /** on a local server, what a conflict with the file on disk offers: never an overwrite */
-    disk?: { onReload: () => void; onSaveAsNew: () => void };
+    disk?: { onReload: () => void; onSaveAsNew?: () => void };
 }) {
     if (archived) {
         return (
@@ -95,9 +95,11 @@ export function SaveStatus({
                     <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={disk.onReload}>
                         <RefreshCw /> Reload from disk
                     </Button>
-                    <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={disk.onSaveAsNew}>
-                        <Copy /> Save as a new flow
-                    </Button>
+                    {disk.onSaveAsNew && (
+                        <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={disk.onSaveAsNew}>
+                            <Copy /> Save as a new flow
+                        </Button>
+                    )}
                 </span>
             ) : (
                 <span className="flex items-center gap-1.5">

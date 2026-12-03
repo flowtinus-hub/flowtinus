@@ -198,6 +198,14 @@ _Avoid_: Merge request (except when quoting GitLab's screens), MR, PR
 What the app does through the git provider's API that plain git cannot: opening a pull request, reading its state, the project's merge settings and the branches' protection. Optional: it turns on when the provider is known and the token can use its API; without it the app pushes the branch and links to the provider's page, and git alone tells the state.
 _Avoid_: Integration, connector (a connection is something else in the app), plugin
 
+**Local server**:
+A Flowtinus in Docker on a developer's own clone: it reads the working tree on disk, committed or not, and git stays the developer's. Its connections' credentials, its secrets and its variables are its own, never anyone else's.
+_Avoid_: Local mode, dev server, DEV (an environment)
+
+**Extension**:
+The VS Code extension: the editor's screen on a developer's own clone, writing the canonical form into the files, with what needs a server (Run, a run's results) going to the local server.
+_Avoid_: Plugin, VS Code editor
+
 ### Scripts
 
 **Handle**:

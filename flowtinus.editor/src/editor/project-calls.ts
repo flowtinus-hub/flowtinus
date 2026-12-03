@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { FlowCall } from '@flowtinus/core';
 import { getFlowCalls, type FlowCalls } from '@/data/flows/flows-api';
+import { useCan } from '@/host/host';
 
 /*
  * The calls between a project's flows, shared by the flow editor (the Calls panel in its canvas, a Flow Invoker's
@@ -35,13 +36,18 @@ const subscribe = (listener: () => void) => {
 
 /** the project's calls as last read (null until then); reads them when they are not fresh */
 export function useProjectCalls(projectId: string): FlowCalls | null {
+    const calls = useCan('calls');
     const data = useSyncExternalStore(
         subscribe,
         () => entries.get(projectId)?.data ?? null,
         () => null,
     );
-    useEffect(() => loadProjectCalls(projectId), [projectId]);
-    return data;
+    useEffect(() => {
+        if (calls) {
+            loadProjectCalls(projectId);
+        }
+    }, [projectId, calls]);
+    return calls ? data : null;
 }
 
 /** the project's calls with a flow's own as the editor has them now (not saved yet, or saved after the last read) */

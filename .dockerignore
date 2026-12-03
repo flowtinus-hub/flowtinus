@@ -16,4 +16,6 @@ flowtinus.editor/*
 # only the manifest: bun install --frozen-lockfile needs every workspace's package.json
 flowtinus.perf/*
 !flowtinus.perf/package.json
+flowtinus.vscode/*
+!flowtinus.vscode/package.json
 docker-compose.yml

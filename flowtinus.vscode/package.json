@@ -1,0 +1,185 @@
+{
+  "name": "flowtinus-vscode",
+  "displayName": "Flowtinus",
+  "description": "The Flowtinus flow editor in VS Code, on your own clone of a flows repository.",
+  "private": true,
+  "version": "0.1.0",
+  "publisher": "flowtinus",
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "workspaceContains:**/workspace.yaml"
+  ],
+  "contributes": {
+    "configuration": {
+      "title": "Flowtinus",
+      "properties": {
+        "flowtinus.localServer": {
+          "type": "string",
+          "default": "http://localhost:5190",
+          "scope": "machine",
+          "description": "The address of the local server on this clone: Run, the runs, the Calls list and the pins go to it."
+        }
+      }
+    },
+    "customEditors": [
+      {
+        "viewType": "flowtinus.flow",
+        "displayName": "Flowtinus flow",
+        "selector": [
+          {
+            "filenamePattern": "*.flow.yaml"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "commands": [
+      {
+        "command": "flowtinus.reopenWithText",
+        "title": "Reopen with text",
+        "category": "Flowtinus",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "flowtinus.openVisualEditor",
+        "title": "Open in the visual editor",
+        "category": "Flowtinus",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "flowtinus.rename",
+        "title": "Rename (Flowtinus)",
+        "category": "Flowtinus"
+      },
+      {
+        "command": "flowtinus.newWorkspace",
+        "title": "New workspace",
+        "category": "Flowtinus"
+      },
+      {
+        "command": "flowtinus.newProject",
+        "title": "New project",
+        "category": "Flowtinus"
+      },
+      {
+        "command": "flowtinus.newFlow",
+        "title": "New flow",
+        "category": "Flowtinus"
+      },
+      {
+        "command": "flowtinus.newFolder",
+        "title": "New folder",
+        "category": "Flowtinus"
+      },
+      {
+        "command": "flowtinus.newScript",
+        "title": "New script",
+        "category": "Flowtinus"
+      },
+      {
+        "command": "flowtinus.newConnection",
+        "title": "New connection",
+        "category": "Flowtinus"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "flowtinus.new",
+        "label": "Flowtinus: New"
+      }
+    ],
+    "typescriptServerPlugins": [
+      {
+        "name": "@flowtinus/typescript-plugin",
+        "enableForWorkspaceTypeScriptVersions": true
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "flowtinus.rename",
+          "when": "resourceScheme == file",
+          "group": "7_modification"
+        },
+        {
+          "submenu": "flowtinus.new",
+          "group": "2_workspace"
+        }
+      ],
+      "flowtinus.new": [
+        {
+          "command": "flowtinus.newWorkspace",
+          "group": "1_new@1"
+        },
+        {
+          "command": "flowtinus.newProject",
+          "group": "1_new@2"
+        },
+        {
+          "command": "flowtinus.newFlow",
+          "group": "1_new@3"
+        },
+        {
+          "command": "flowtinus.newFolder",
+          "group": "1_new@4"
+        },
+        {
+          "command": "flowtinus.newScript",
+          "group": "1_new@5"
+        },
+        {
+          "command": "flowtinus.newConnection",
+          "group": "1_new@6"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "flowtinus.reopenWithText",
+          "when": "activeCustomEditorId == flowtinus.flow",
+          "group": "navigation"
+        },
+        {
+          "command": "flowtinus.openVisualEditor",
+          "when": "resourceFilename =~ /\\.flow\\.yaml$/ && activeEditor == workbench.editors.files.textFileEditor || resourceFilename =~ /\\.flow\\.yaml$/ && isInDiffEditor",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "flowtinus.reopenWithText",
+          "when": "activeCustomEditorId == flowtinus.flow"
+        },
+        {
+          "command": "flowtinus.openVisualEditor",
+          "when": "resourceFilename =~ /\\.flow\\.yaml$/"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.webview.json"
+  },
+  "dependencies": {
+    "@flowtinus/core": "workspace:*",
+    "@flowtinus/editor": "workspace:*",
+    "@flowtinus/typescript-plugin": "file:./typescript-plugin",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@types/vscode": "^1.100.0",
+    "@vscode/vsce": "^4.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.1",
+    "typescript": "~7.0.2",
+    "vite": "^8.3.5"
+  }
+}

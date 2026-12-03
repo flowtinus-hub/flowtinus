@@ -4,7 +4,9 @@ import { NO_WORKSPACE, plural, report, repositoryArgs, type Command } from '../c
 const USAGE = "Usage: flowtinus validate [dir] [--strict]\n  dir: the repository's root, the current folder by default";
 
 // a repository-wide issue (a missing .gitattributes) comes from every workspace: once is enough
-const unique = (issues: TreeIssue[]) => [...new Map(issues.map(i => [`${i.path}\0${i.message}`, i])).values()];
+const unique = (issues: TreeIssue[]) => [...new Map(issues.map(i => [`${i.path}\0${i.line}\0${i.message}`, i])).values()];
+
+const at = (issue: TreeIssue) => (issue.line === undefined ? issue.path : `${issue.path}:${issue.line}`);
 
 export const run: Command = async (args, cwd) => {
     const parsed = repositoryArgs('validate', USAGE, args, cwd, { strict: { type: 'boolean' } });
@@ -18,7 +20,7 @@ export const run: Command = async (args, cwd) => {
     if (workspaces.length === 0) {
         errors.push(NO_WORKSPACE);
     }
-    const lines = [...errors.map(i => `${i.path}: error: ${i.message}`), ...warnings.map(i => `${i.path}: warning: ${i.message}`)];
+    const lines = [...errors.map(i => `${at(i)}: error: ${i.message}`), ...warnings.map(i => `${at(i)}: warning: ${i.message}`)];
     const count =
         errors.length || warnings.length
             ? `${plural(errors.length, 'error')}, ${plural(warnings.length, 'warning')}.`

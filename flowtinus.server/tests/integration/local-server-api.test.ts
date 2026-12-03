@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,6 +8,8 @@ import { openDatabase, type Database } from '#shared/database/database';
 import { UseCaseFailure } from '#shared/use-cases/use-case-failure';
 import { adapterOf } from '#features/git/adapter-status';
 import { gitOptions } from '#features/git/git-config';
+import { EXTENSION_CONTRACT_VERSION, workspaceToYaml } from '@flowtinus/core';
+import { git } from '../helpers/git-repos';
 import { createApp } from '../../api/app';
 
 setDefaultTimeout(30_000);
@@ -64,6 +67,14 @@ describe('a local server: LOCAL reported, the git section read-only, and what be
 
     beforeAll(async () => {
         dir = await mkdtemp(join(tmpdir(), 'flowtinus-local-'));
+        const repo = join(dir, 'flows');
+        for (const handle of ['sales', 'billing']) {
+            mkdirSync(join(repo, handle), { recursive: true });
+            writeFileSync(join(repo, handle, 'workspace.yaml'), workspaceToYaml());
+        }
+        git(repo, 'init', '--quiet', '--initial-branch=main');
+        git(repo, 'add', '.');
+        git(repo, '-c', 'user.name=Ana', '-c', 'user.email=ana@example.com', 'commit', '--quiet', '-m', 'v1');
         db = await openDatabase('memory://');
         await insertWorkspace(db, workspaceId);
         local = createApp(db, 'LOCAL', undefined, undefined, { git: { clonesDir: join(dir, 'clones'), localRepo: join(dir, 'flows') } });
@@ -75,8 +86,58 @@ describe('a local server: LOCAL reported, the git section read-only, and what be
     });
 
     test('LOCAL on /health and the workers page', async () => {
-        expect(await (await local.request('/health')).json()).toEqual({ ok: true, environment: 'LOCAL' });
+        expect((await (await local.request('/health')).json()) as any).toMatchObject({ ok: true, environment: 'LOCAL' });
         expect((await call(local)('GET', '/workers')).body.environment).toBe('LOCAL');
+    });
+
+    test('/health reports the contract version and the clone it serves: its workspaces, branch and commit', async () => {
+        const repo = join(dir, 'flows');
+        const commit = git(repo, 'rev-parse', 'HEAD');
+        expect(await (await local.request('/health')).json()).toEqual({
+            ok: true,
+            environment: 'LOCAL',
+            contract: EXTENSION_CONTRACT_VERSION,
+            workspaces: ['billing', 'sales'],
+            branch: 'main',
+            commit,
+        });
+
+        git(repo, 'checkout', '--quiet', '--detach');
+        try {
+            expect(await (await local.request('/health')).json()).toMatchObject({ branch: null, commit });
+        } finally {
+            git(repo, 'checkout', '--quiet', 'main');
+        }
+    });
+
+    test('/health counts a workspace by its workspace.yaml on the disk: one deleted from the working tree is gone', async () => {
+        const repo = join(dir, 'flows');
+        rmSync(join(repo, 'billing', 'workspace.yaml'));
+        try {
+            expect(await (await local.request('/health')).json()).toMatchObject({ workspaces: ['sales'] });
+        } finally {
+            git(repo, 'checkout', '--quiet', '--', 'billing/workspace.yaml');
+        }
+    });
+
+    test('/health still answers when the clone cannot be read, with no workspace', async () => {
+        const lost = createApp(db, 'LOCAL', undefined, undefined, {
+            git: { clonesDir: join(dir, 'clones'), localRepo: join(dir, 'gone') },
+        });
+        const response = await lost.request('/health');
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({
+            ok: true,
+            environment: 'LOCAL',
+            contract: EXTENSION_CONTRACT_VERSION,
+            workspaces: [],
+            branch: null,
+            commit: null,
+        });
+    });
+
+    test('a server that is not local reports no clone', async () => {
+        expect(await (await remote.request('/health')).json()).toEqual({ ok: true, environment: 'DEV' });
     });
 
     test("the workspace's git section shows the local mode, read-only; elsewhere it does not", async () => {

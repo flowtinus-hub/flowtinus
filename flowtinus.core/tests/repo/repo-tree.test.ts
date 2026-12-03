@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { GITATTRIBUTES, connectionToYaml, isRepoId, projectToYaml, repoFlowToYaml, validateWorkspaceTree, workspaceToYaml, type FlowFile, type FlowFileNode } from '../../src/index';
+import { GITATTRIBUTES, connectionToYaml, isRepoId, projectToYaml, relativeScriptImports, repoFlowToYaml, validateWorkspaceTree, workspaceToYaml, type FlowFile, type FlowFileNode } from '../../src/index';
 
 const at = (x: number) => ({ x, y: 0 });
 
@@ -230,6 +230,56 @@ describe('errors, which refuse the tree', () => {
         ]);
     });
 
+    test('a relative import in a script is an error on its line, naming the @w/... path it points at', () => {
+        const TAX = 'acme/projects/Sales/scripts/lib/tax.ts';
+        const relative = (specifier: string) => `It imports "${specifier}" by a relative path, which fails when the script runs: import`;
+        expect(
+            errorsOf({
+                'acme/projects/Billing Ops/project.yaml': projectToYaml({ id: '00000000-0000-4000-8000-00000000b002', description: '' }),
+                [TAX]: [
+                    "import { total } from '@w/acme/sales/scripts/lib/totals';",
+                    "import { round } from './round';",
+                    'export * from "../util/money.ts";',
+                    "const rates = await import('../../../Billing Ops/scripts/rates');",
+                    "import { x } from '../../../../../other/projects/Sales/scripts/x';",
+                    "import { y } from '../../flows/y';",
+                ].join('\n'),
+            }),
+        ).toEqual([
+            { path: TAX, line: 2, message: `${relative('./round')} "@w/acme/sales/scripts/lib/round" instead.` },
+            { path: TAX, line: 3, message: `${relative('../util/money.ts')} "@w/acme/sales/scripts/util/money" instead.` },
+            {
+                path: TAX,
+                line: 4,
+                message: `${relative('../../../Billing Ops/scripts/rates')} "@w/acme/billing-ops/scripts/rates" instead.`,
+            },
+            {
+                path: TAX,
+                line: 5,
+                message: `${relative('../../../../../other/projects/Sales/scripts/x')} a script of this workspace by its @w/acme/<project>/scripts/<path> path instead.`,
+            },
+            {
+                path: TAX,
+                line: 6,
+                message: `${relative('../../flows/y')} a script of this workspace by its @w/acme/<project>/scripts/<path> path instead.`,
+            },
+        ]);
+    });
+
+    test("a script's relative imports, each with the @w/... path it points at (none outside the workspace's scripts)", () => {
+        const code = [
+            "import { total } from '@w/acme/sales/scripts/lib/totals';",
+            "import { round } from './round';",
+            "const rates = await import('../../../Billing Ops/scripts/rates');",
+            "import { y } from '../../flows/y';",
+        ].join('\n');
+        expect(relativeScriptImports('acme/projects/Sales/scripts/lib/tax.ts', code)).toEqual([
+            { specifier: './round', line: 2, target: '@w/acme/sales/scripts/lib/round' },
+            { specifier: '../../../Billing Ops/scripts/rates', line: 3, target: '@w/acme/billing-ops/scripts/rates' },
+            { specifier: '../../flows/y', line: 4, target: null },
+        ]);
+    });
+
     test('a connection a flow uses and the workspace does not declare', () => {
         expect(errorsOf({ 'acme/connections/Warehouse.yaml': undefined }, { ...HERE, connections: [] })).toEqual([
             {
@@ -357,8 +407,8 @@ describe('errors, which refuse the tree', () => {
                 [load]: repoFlowToYaml(LOAD_ORDERS, { webhooks: [{ ...HOOK, id: EVERY_HOUR.id }] }),
             }),
         ).toEqual([
-            { path: NOTIFY_PATH, message: `The schedule id "${EVERY_HOUR.id}" is also in ${load}.` },
             { path: NOTIFY_PATH, message: 'The schedule id "daily" is not a UUID in lower case.' },
+            { path: NOTIFY_PATH, message: `The schedule id "${EVERY_HOUR.id}" is also in ${load}.` },
         ]);
         expect(
             errorsOf({ [NOTIFY_PATH]: repoFlowToYaml(NOTIFY, { schedules: [EVERY_HOUR], webhooks: [{ ...HOOK, id: EVERY_HOUR.id }] }) }),

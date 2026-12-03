@@ -290,7 +290,7 @@ The project's `id`, and its `description`, `icon` and `color`, each optional.
 
 ### A flow
 
-`flows/<folder>/<flow name>.flow.yaml` is the flow file described above, with three differences: it has the flow's `id` (required); it has no `name`, which is the file name without `.flow.yaml`; it has no `pinned` outputs, which are test data and stay on the server. It may say `deployed: false` when the flow is not deployed; absent means `true`. A flow names the connections and the flows it calls by id, and scripts by import path (`@w/<workspace handle>/<project handle>/scripts/<path>`, the project's handle made from its folder's name).
+`flows/<folder>/<flow name>.flow.yaml` is the flow file described above, with three differences: it has the flow's `id` (required); it has no `name`, which is the file name without `.flow.yaml`; it has no `pinned` outputs, which are test data and stay on the server. It may say `deployed: false` when the flow is not deployed; absent means `true`. A flow names the connections and the flows it calls by id, and scripts by import path (`@w/<workspace handle>/<project handle>/scripts/<path>`, the project's handle made from its folder's name). A script imports another script by that path too: a relative import (`./x`, `../x`) is an error.
 
 A flow file may list its `schedules` (each with its `id`, a `cron` of 5 or 6 fields, a `timezone`, and optionally `misfire`, the Start's `parameters` and an `input`) and its `webhooks` (each with its `id`, a `name`, and optionally `response`); the address of a webhook is `/wh/<id>`. Whether a trigger runs, and a webhook's token, are never in the file.
 

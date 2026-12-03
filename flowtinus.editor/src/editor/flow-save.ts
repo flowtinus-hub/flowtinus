@@ -4,6 +4,7 @@ import type { FlowFile } from '@flowtinus/core';
 import { getDraft, getPins, saveDraft, setPin, unpin, type Pinned, type Revision } from '@/data/flows/flows-api';
 import type { ApiError } from '@/lib/api';
 import { useLocalServer, useServerConnection } from '@/lib/server-connection';
+import { useHostDocument } from '@/host/host';
 import { canvasToFlowFile, flowFileToCanvas } from './flow-file';
 
 /*
@@ -290,7 +291,10 @@ export function useFlowDraft(
         timer.current = setTimeout(() => void save(), AUTOSAVE_DELAY_MS);
     }, [canvas.nodes, canvas.edges, fileNow, save, readOnly]);
 
-    // on a local server the file is the developer's too: with nothing unsaved here, what the disk has now is shown
+    // on a local server the file is the developer's too: with nothing unsaved here, what the disk has now is shown (at
+    // once when the host says its file changed)
+    const hostDocument = useHostDocument();
+    const onHostChange = hostDocument?.onChange;
     useEffect(() => {
         if (!local || readOnly) {
             return;
@@ -298,7 +302,7 @@ export function useFlowDraft(
 
         const unchanged = (at: typeof server.current) =>
             at !== null && at === server.current && !saving.current && draftFingerprint(fileNow()) === at.saved;
-        const timer = setInterval(async () => {
+        const follow = async () => {
             const at = server.current;
             if (!unchanged(at)) {
                 return;
@@ -315,9 +319,16 @@ export function useFlowDraft(
             loadRef.current(
                 flowFileToCanvas({ ...flow, nodes: flow.nodes.map(n => (pins.has(n.id) ? { ...n, pinned: pins.get(n.id) } : n)) }),
             );
-        }, FOLLOW_DISK_MS);
-        return () => clearInterval(timer);
-    }, [local, readOnly, flowId, fileNow]);
+        };
+        const timer = setInterval(() => void follow(), FOLLOW_DISK_MS);
+        const stop = onHostChange?.(() => void follow());
+        // read-only until now (the host's file was not valid): what it has now
+        void follow();
+        return () => {
+            clearInterval(timer);
+            stop?.();
+        };
+    }, [local, readOnly, flowId, fileNow, onHostChange]);
 
     // the server is back: what failed (or never opened) goes now
     useEffect(() => {

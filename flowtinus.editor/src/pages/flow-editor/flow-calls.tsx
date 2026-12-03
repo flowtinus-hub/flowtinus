@@ -5,6 +5,7 @@ import { callPath, callTree, MAX_FLOW_DEPTH, type CallTreeNode, type FlowCall, t
 import { Button } from '@/components/ui/button';
 import type { FlowCalls } from '@/data/flows/flows-api';
 import { loadProjectCalls, useProjectCalls, withOwnCalls } from '@/editor/project-calls';
+import { useCan } from '@/host/host';
 import { cn } from '@/lib/utils';
 import { useWorkspaceHandle } from '@/data/workspaces/use-workspace';
 
@@ -226,18 +227,19 @@ function ScriptsSection({ projectId, data, uses, onFocus }: { projectId: string;
 /** a script: its name opens it in the Scripts tab in a new tab; one the project does not have is not a link */
 function ScriptLink({ projectId, path, known, detail }: { projectId: string; path: string; known: boolean; detail: ReactNode }) {
     const ws = useWorkspaceHandle();
+    const linked = useCan('navigate') && known;
     const name = (
         <span className="flex min-w-0 items-center gap-2">
             <FileCode2 className="size-3.5 shrink-0 text-muted-foreground" />
             <span className={cn('truncate font-mono text-xs font-medium', !known && 'text-destructive')}>{path}</span>
-            {known && (
+            {linked && (
                 <ExternalLink className="ml-auto size-3.5 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100" aria-hidden />
             )}
         </span>
     );
     return (
         <div className="group flex min-w-0 flex-col rounded px-2 py-1 hover:bg-accent">
-            {known ? (
+            {linked ? (
                 <a
                     href={scriptPath(ws, projectId, path)}
                     target="_blank"
@@ -318,6 +320,7 @@ function FlowLink(props: {
 }) {
     const ws = useWorkspaceHandle();
     const { projectId, flow, id, detail, depth, children } = props;
+    const linked = useCan('navigate') && flow !== undefined;
     const where = flow ? (flow.available ? flow.folder || 'Flows (root)' : 'Archived: each call fails') : 'Removed: each call fails';
     const name = (
         <span className="flex min-w-0 items-center gap-2">
@@ -332,14 +335,14 @@ function FlowLink(props: {
             >
                 {flow?.name ?? 'Not found'}
             </span>
-            {flow && (
+            {linked && (
                 <ExternalLink className="ml-auto size-3.5 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100" aria-hidden />
             )}
         </span>
     );
     return (
         <div className="group flex min-w-0 flex-col rounded px-2 py-1 hover:bg-accent">
-            {flow ? (
+            {linked ? (
                 <a
                     href={flowPath(ws, projectId, id)}
                     target="_blank"
