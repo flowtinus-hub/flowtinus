@@ -48,6 +48,8 @@ const loading = new Map<string, Promise<void>>();
 const contentLoads = new Map<string, Promise<void>>();
 /** per project and path: the save waiting for its moment */
 const pending = new Map<string, ReturnType<typeof setTimeout>>();
+/** per project and path: typed and not saved yet (waiting, saving, or refused) */
+const edited = new Set<string>();
 const key = (projectId: string, path: string) => `${projectId}\n${path}`;
 
 const set = store.set;
@@ -215,6 +217,9 @@ async function saveNow(projectId: string, path: string) {
     const latest = now.contents[path];
     // typed again while it saved: that change waits for its own save
     const changedSince = latest && latest.code !== content.code;
+    if (!changedSince) {
+        edited.delete(key(projectId, path));
+    }
     set(projectId, {
         contents: latest ? { ...now.contents, [path]: { ...latest, revision: result.value.revision } } : now.contents,
         // what it exports follows the code saved (auto-import offers it)
@@ -234,6 +239,7 @@ export function saveScript(projectId: string, path: string, code: string) {
     }
 
     set(projectId, { contents: { ...project.contents, [path]: { ...content, code } }, save: 'unsaved', saveError: undefined });
+    edited.add(key(projectId, path));
     clearTimeout(pending.get(key(projectId, path)));
     const large = scriptContentIssue(code);
     if (large) {
@@ -291,6 +297,7 @@ export async function discardScript(projectId: string, path: string): Promise<Ap
 
 /** after a conflict: the list and the code loaded, as the server has them now */
 export async function reloadAll(projectId: string) {
+    [...edited].filter(k => k.startsWith(key(projectId, ''))).forEach(k => edited.delete(k));
     await reloadScripts(projectId);
     await Promise.all(Object.keys(projectScripts(projectId).contents).map(path => loadScriptContent(projectId, path, true)));
     set(projectId, { save: 'saved', saveError: undefined });
@@ -313,10 +320,108 @@ export async function deleteScriptPath(projectId: string, path: string): Promise
         clearTimeout(pending.get(k));
         pending.delete(k);
     }
+    [...edited].filter(k => k.startsWith(key(projectId, path))).forEach(k => edited.delete(k));
 
     const result = await api<{ path: string }>(`/projects/${projectId}/scripts/delete`, { method: 'POST', body: { path } });
     await reloadScripts(projectId);
     return errorOf(result);
+}
+
+export const SCRIPTS_CHANGED_OUTSIDE = 'flowtinus:scripts-changed-outside';
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+async function followOutside(projectId: string) {
+    const listed = await api<ListDto>(`/projects/${projectId}/scripts`);
+    if (!listed.ok) {
+        return;
+    }
+
+    const paths = new Set(listed.value.scripts.map(s => s.path));
+    const loaded = Object.entries(projectScripts(projectId).contents).filter(([path]) => paths.has(path));
+    const read = await Promise.all(
+        loaded
+            .filter(([path]) => !edited.has(key(projectId, path)))
+            .map(async ([path]) => {
+                const content = await api<{ content: string; revision: number }>(
+                    `/projects/${projectId}/scripts/content?path=${encodeURIComponent(path)}`,
+                );
+                return [path, content] as const;
+            }),
+    );
+
+    const now = projectScripts(projectId);
+    const scripts = listed.value.scripts.map(s => {
+        const kept = edited.has(key(projectId, s.path)) && now.scripts.find(own => own.path === s.path);
+        return kept || { path: s.path, importPath: s.importPath, exports: s.exports, changed: s.changed, conflict: s.conflict };
+    });
+    const next: Partial<ProjectScripts> = {};
+    if (!same(scripts, now.scripts)) {
+        next.scripts = scripts;
+    }
+    if (!same(listed.value.folders, now.folders)) {
+        next.folders = listed.value.folders;
+    }
+
+    let contents = now.contents;
+    const without = (path: string) => {
+        if (contents === now.contents) {
+            contents = { ...now.contents };
+        }
+        delete contents[path];
+    };
+    for (const path of Object.keys(now.contents)) {
+        if (!paths.has(path) && !edited.has(key(projectId, path))) {
+            without(path);
+        }
+    }
+    for (const [path, content] of read) {
+        const own = now.contents[path];
+        // typed while it was read: what the page has wins
+        if (!own || edited.has(key(projectId, path)) || !content.ok) {
+            continue;
+        }
+        if (own.code !== content.value.content || own.revision !== content.value.revision) {
+            contents = contents === now.contents ? { ...now.contents } : contents;
+            contents[path] = { code: content.value.content, revision: content.value.revision };
+        }
+    }
+    if (contents !== now.contents) {
+        next.contents = contents;
+    }
+
+    if (Object.keys(next).length > 0) {
+        set(projectId, next);
+    }
+}
+
+let following: Promise<void> | null = null;
+let followAgain = false;
+
+/** the list and the loaded code of every project the page has, as changed outside it (an edit not saved stays) */
+export function followScriptsOutside(): Promise<void> {
+    if (following) {
+        followAgain = true;
+        return following;
+    }
+    following = Promise.all(
+        loadedProjects()
+            .filter(id => projectScripts(id).status === 'ready')
+            .map(followOutside),
+    )
+        .then(() => undefined)
+        .finally(() => {
+            following = null;
+            if (followAgain) {
+                followAgain = false;
+                void followScriptsOutside();
+            }
+        });
+    return following;
+}
+
+if (typeof window !== 'undefined') {
+    window.addEventListener(SCRIPTS_CHANGED_OUTSIDE, () => void followScriptsOutside());
 }
 
 /** who imports a path (a script, or anything in a folder): what a move or a delete would break */

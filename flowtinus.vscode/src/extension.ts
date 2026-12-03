@@ -1,5 +1,6 @@
 import { isAbsolute } from 'node:path';
 import * as vscode from 'vscode';
+import { repoEntry } from '@flowtinus/core';
 import { Diagnostics } from './diagnostics';
 import { FLOW_EDITOR, FlowEditorProvider } from './flow-editor';
 import { readText } from './fs';
@@ -11,6 +12,7 @@ import { Trees } from './tree';
 
 const BULK = 20;
 const SETTLE_MS = 200;
+const SCRIPTS_CHANGED_MS = 300;
 
 const folders = () => (vscode.workspace.workspaceFolders ?? []).filter(f => f.uri.scheme === 'file').map(f => f.uri.fsPath);
 
@@ -34,10 +36,16 @@ export function activate(context: vscode.ExtensionContext): void {
         }
         return over;
     };
+    let scriptsTimer: ReturnType<typeof setTimeout> | undefined;
+    const scriptsChanged = () => {
+        clearTimeout(scriptsTimer);
+        scriptsTimer = setTimeout(() => editors.scriptsChanged(), SCRIPTS_CHANGED_MS);
+    };
     const rebuild = () => {
         const over = overlays();
         trees.all().forEach(tree => tree.rebuild(over.get(tree.root)));
         diagnostics.refreshNow();
+        scriptsChanged();
     };
     const refresh = (fsPath: string) => {
         const at = trees.at(fsPath);
@@ -45,12 +53,19 @@ export function activate(context: vscode.ExtensionContext): void {
             return;
         }
         const text = overriding(fsPath)?.getText() ?? readText(fsPath);
+        if (text === at.tree.text(at.path)) {
+            return;
+        }
         if (text === undefined) {
             at.tree.remove(at.path);
         } else {
             at.tree.set(at.path, text);
         }
         diagnostics.refreshSoon();
+        const kind = repoEntry(at.path).kind;
+        if (kind === 'script' || kind === 'project') {
+            scriptsChanged();
+        }
     };
     const fromDocument = (document: vscode.TextDocument) => {
         if (document.uri.scheme === 'file' || overrides(document)) {
@@ -134,6 +149,7 @@ export function activate(context: vscode.ExtensionContext): void {
             await vscode.commands.executeCommand('vscode.openWith', target, FLOW_EDITOR, { preview: false });
         }),
     );
+    context.subscriptions.push({ dispose: () => clearTimeout(scriptsTimer) });
     vscode.workspace.textDocuments.forEach(fromDocument);
     diagnostics.refreshNow();
 }

@@ -20,4 +20,5 @@ export type FromExtension =
     | { type: 'answer'; id: number; status: number; body: unknown }
     | { type: 'flush' }
     | { type: 'state'; state: FlowState }
-    | { type: 'changed' };
+    | { type: 'changed' }
+    | { type: 'scriptsChanged' };

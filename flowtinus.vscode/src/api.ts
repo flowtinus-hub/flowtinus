@@ -99,6 +99,35 @@ function scripts(tree: RepoTree, workspace: string) {
     return { projects: [...projects.values()].sort((a, b) => a.name.localeCompare(b.name)) };
 }
 
+function projectScripts(tree: RepoTree, workspace: string, project: string) {
+    const handle = handleOf(project);
+    const scripts = [];
+    const folders = new Set<string>();
+    const above = (path: string) => path.split('/').forEach((_, i, parts) => i > 0 && folders.add(parts.slice(0, i).join('/')));
+    for (const { entry, text } of tree.filesOf(workspace)) {
+        if ((entry.kind !== 'script' && entry.kind !== 'scriptFolder') || entry.project !== project) {
+            continue;
+        }
+        above(entry.path);
+        if (entry.kind === 'scriptFolder') {
+            folders.add(entry.path);
+        } else {
+            scripts.push({
+                path: entry.path,
+                importPath: scriptImport(workspace, handle, entry.path),
+                exports: scriptExports(text),
+                changed: false,
+            });
+        }
+    }
+    return { scripts, folders: [...folders].sort() };
+}
+
+function scriptContent(tree: RepoTree, workspace: string, project: string, path: string): Answer {
+    const content = path ? tree.text(repoPath.script(workspace, project, path)) : undefined;
+    return content === undefined ? notFound(`The script ${path}`) : ok({ content, revision: 0 });
+}
+
 export function treeAnswer(tree: RepoTree, method: string, path: string): Answer | undefined {
     const [route = '', query = ''] = path.split('?');
     const parts = route.split('/').filter(Boolean).map(decodeURIComponent);
@@ -133,6 +162,18 @@ export function treeAnswer(tree: RepoTree, method: string, path: string): Answer
             return notFound(`The project ${id}`);
         }
         return ok(subresource === undefined ? projectDto(tree, workspace, project) : contents(tree, workspace, project));
+    }
+    if (area === 'projects' && id !== undefined && subresource === 'scripts' && deeper.length <= 1) {
+        const project = projectFolder(tree, workspace, id);
+        if (project === undefined) {
+            return notFound(`The project ${id}`);
+        }
+        if (deeper.length === 0) {
+            return ok(projectScripts(tree, workspace, project));
+        }
+        if (deeper[0] === 'content') {
+            return scriptContent(tree, workspace, project, new URLSearchParams(query).get('path') ?? '');
+        }
     }
     if (area === 'connections' && id === undefined) {
         const items = tree

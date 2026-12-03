@@ -233,7 +233,7 @@ ${s.path}`,
         }
     }
 
-    let created = false;
+    let recheck = false;
     for (const projectId of loadedProjects()) {
         for (const [path, content] of Object.entries(projectScripts(projectId).contents)) {
             const importPath = importOf.get(`${projectId}
@@ -245,16 +245,17 @@ ${path}`);
             const model = monaco.editor.getModel(uri);
             if (!model) {
                 monaco.editor.createModel(content.code, 'typescript', uri);
-                created = true;
+                recheck = true;
             } else if (model.getValue() !== content.code) {
                 model.setValue(content.code);
+                recheck = true;
             }
         }
     }
 
-    // a script that arrived after some code was checked: Monaco checks only the code that changes, so the import it
-    // marked as missing stays marked; the same options again make it check everything open
-    if (created) {
+    // a script that arrived or changed after some code was checked: Monaco checks only the code that changes, so what
+    // it marked (a missing import, a removed export) stays marked; the same options again make it check everything open
+    if (recheck) {
         ts.typescriptDefaults.setCompilerOptions(ts.typescriptDefaults.getCompilerOptions());
     }
 
