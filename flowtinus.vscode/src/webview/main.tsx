@@ -9,7 +9,7 @@ import { MeProvider } from '@/data/workspaces/use-workspace';
 import { WorkspaceScope } from '@/app/workspace-scope';
 import { FlowEditorPage } from '@/pages/flow-editor/flow-editor-page';
 import { HostProvider, type Capability, type HostDocument } from '@/host/host';
-import { SCRIPTS_CHANGED_OUTSIDE } from '@/data/scripts/scripts-store';
+import { announceScriptsChangedOutside } from '@/data/scripts/scripts-outside';
 import '@/index.css';
 import type { FileError, FlowState } from '../messages';
 
@@ -100,7 +100,7 @@ function Webview() {
             } else if (message.type === 'changed') {
                 changeListeners.forEach(listener => listener());
             } else if (message.type === 'scriptsChanged') {
-                window.dispatchEvent(new Event(SCRIPTS_CHANGED_OUTSIDE));
+                announceScriptsChangedOutside();
             }
         });
         toExtension({ type: 'ready' });

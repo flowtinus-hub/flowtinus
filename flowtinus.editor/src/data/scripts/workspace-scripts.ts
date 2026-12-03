@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import type { ScriptExport } from '@flowtinus/core';
 import { api, API_WRITE_DONE } from '@/lib/api';
 import { CHANGES_CHANGED } from '@/data/git/git-api';
-import { SCRIPTS_CHANGED_OUTSIDE } from '@/data/scripts/scripts-store';
+import { onScriptsChangedOutside, oneAtATime, sameJson } from '@/data/scripts/scripts-outside';
 import { useWorkspaceHandle } from '@/data/workspaces/use-workspace';
 import { keyedStore } from '@/lib/keyed-store';
 
@@ -44,16 +44,18 @@ export async function reloadWorkspaceScripts(workspace: string): Promise<void> {
     store.set(workspace, list.status === 'ready' ? list : { status: 'error' });
 }
 
-async function followOutside(workspace: string) {
+async function reloadWorkspaceFromOutside(workspace: string) {
     const list = await readList(workspace);
     const now = workspaceScripts(workspace);
-    if (list.status === 'ready' && now.status === 'ready' && JSON.stringify(list.projects) !== JSON.stringify(now.projects)) {
+    if (list.status === 'ready' && now.status === 'ready' && !sameJson(list.projects, now.projects)) {
         store.set(workspace, list);
     }
 }
 
+const reloadWorkspacesFromOutside = oneAtATime(() => Promise.all([...loaded].map(reloadWorkspaceFromOutside)));
+
 if (typeof window !== 'undefined') {
-    window.addEventListener(SCRIPTS_CHANGED_OUTSIDE, () => [...loaded].forEach(workspace => void followOutside(workspace)));
+    onScriptsChangedOutside(() => void reloadWorkspacesFromOutside());
 }
 
 export function useWorkspaceScripts(): WorkspaceScripts {

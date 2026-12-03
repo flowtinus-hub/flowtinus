@@ -99,6 +99,10 @@ function scripts(tree: RepoTree, workspace: string) {
     return { projects: [...projects.values()].sort((a, b) => a.name.localeCompare(b.name)) };
 }
 
+// the webview never saves nor commits a script (openScript opens it in VS Code)
+const NEVER_SAVED = 0;
+const NOT_IN_GIT = { changed: false, conflict: false };
+
 function projectScripts(tree: RepoTree, workspace: string, project: string) {
     const handle = handleOf(project);
     const scripts = [];
@@ -116,7 +120,7 @@ function projectScripts(tree: RepoTree, workspace: string, project: string) {
                 path: entry.path,
                 importPath: scriptImport(workspace, handle, entry.path),
                 exports: scriptExports(text),
-                changed: false,
+                ...NOT_IN_GIT,
             });
         }
     }
@@ -125,7 +129,7 @@ function projectScripts(tree: RepoTree, workspace: string, project: string) {
 
 function scriptContent(tree: RepoTree, workspace: string, project: string, path: string): Answer {
     const content = path ? tree.text(repoPath.script(workspace, project, path)) : undefined;
-    return content === undefined ? notFound(`The script ${path}`) : ok({ content, revision: 0 });
+    return content === undefined ? notFound(`The script ${path}`) : ok({ content, revision: NEVER_SAVED });
 }
 
 export function treeAnswer(tree: RepoTree, method: string, path: string): Answer | undefined {

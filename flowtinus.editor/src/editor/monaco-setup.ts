@@ -4,7 +4,8 @@ import * as monaco from 'monaco-editor';
 import editorWorker from 'monaco-editor/editor/editor.worker?worker';
 import tsWorker from 'monaco-editor/language/typescript/ts.worker?worker';
 import { boundNames, SCRIPT_IMPORT_ROOT, scriptImportLine, scriptImportOfModule, scriptImports, scriptModuleUri } from '@flowtinus/core';
-import { loadedProjects, loadScriptContent, projectScripts, SCRIPTS_CHANGED_OUTSIDE, useProjectScripts, watchScripts } from '@/data/scripts/scripts-store';
+import { loadedProjects, loadScriptContent, projectScripts, useProjectScripts, watchScripts } from '@/data/scripts/scripts-store';
+import { watchScriptsOutside } from '@/data/scripts/scripts-outside';
 import { allScripts, scriptByImport, useWorkspaceScripts, watchWorkspaceScripts, workspaceScripts, type WorkspaceScript } from '@/data/scripts/workspace-scripts';
 import { useWorkspaceHandle } from '@/data/workspaces/use-workspace';
 import { useHostDocument } from '@/host/host';
@@ -225,17 +226,18 @@ ${s.path}`,
         }
     }
 
+    let recheck = false;
     if (workspace.status === 'ready') {
         const listed = new Set([...importOf.values()].map(scriptModuleUri));
         for (const model of monaco.editor.getModels()) {
             const uri = model.uri.toString();
             if (scriptImportOfModule(uri) && !listed.has(uri)) {
                 model.dispose();
+                recheck = true;
             }
         }
     }
 
-    let recheck = false;
     for (const projectId of loadedProjects()) {
         for (const [path, content] of Object.entries(projectScripts(projectId).contents)) {
             const importPath = importOf.get(`${projectId}
@@ -255,41 +257,14 @@ ${path}`);
         }
     }
 
-    // a script that arrived or changed after some code was checked: Monaco checks only the code that changes, so what
-    // it marked (a missing import, a removed export) stays marked; the same options again make it check everything open
+    // a script that arrived, changed or went after some code was checked: Monaco checks only the code that changes, so
+    // what it marked (or did not: an import of a removed script) stays; the same options again make it check everything open
     if (recheck) {
         ts.typescriptDefaults.setCompilerOptions(ts.typescriptDefaults.getCompilerOptions());
     }
 
     // the list came after some code was open: what it imports can load now
     monaco.editor.getModels().forEach(loadImports);
-}
-
-const FOLLOW_DISK_MS = 2_000;
-
-const followOutside = () => window.dispatchEvent(new Event(SCRIPTS_CHANGED_OUTSIDE));
-const onVisible = () => document.visibilityState === 'visible' && followOutside();
-let following = 0;
-let polling = 0;
-let poll: ReturnType<typeof setInterval> | undefined;
-
-function startFollowing(local: boolean) {
-    if (following++ === 0) {
-        window.addEventListener('focus', followOutside);
-        document.addEventListener('visibilitychange', onVisible);
-    }
-    if (local && polling++ === 0) {
-        poll = setInterval(() => !document.hidden && followOutside(), FOLLOW_DISK_MS);
-    }
-    return () => {
-        if (--following === 0) {
-            window.removeEventListener('focus', followOutside);
-            document.removeEventListener('visibilitychange', onVisible);
-        }
-        if (local && --polling === 0) {
-            clearInterval(poll);
-        }
-    };
 }
 
 /** keeps the workspace's scripts (the ones loaded) as Monaco models while an editor that uses them is open */
@@ -300,7 +275,7 @@ export function useScriptModels(projectId: string) {
     // a host document is the extension's webview, which follows its own scriptsChanged (its /health says local too)
     const hosted = useHostDocument() !== null;
     const local = useLocalServer();
-    useEffect(() => (hosted ? undefined : startFollowing(local)), [hosted, local]);
+    useEffect(() => (hosted ? undefined : watchScriptsOutside(local)), [hosted, local]);
     useEffect(() => {
         currentWorkspace = workspace;
         syncScriptModels();
