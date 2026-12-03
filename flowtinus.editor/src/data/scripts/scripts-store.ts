@@ -3,6 +3,7 @@ import { insideScriptFolder, normalizeScriptPath, pathCaseClash, scriptContentIs
 import { api, API_WRITE_DONE, type ApiResult } from '@/lib/api';
 import { CHANGES_CHANGED } from '@/data/git/git-api';
 import { keyedStore } from '@/lib/keyed-store';
+import { onScriptsChangedOutside, oneAtATime, sameJson } from '@/data/scripts/scripts-outside';
 
 /*
  * A project's scripts from the server (/projects/:id/scripts), kept for every editor of the page: the Scripts tab, and
@@ -48,7 +49,21 @@ const loading = new Map<string, Promise<void>>();
 const contentLoads = new Map<string, Promise<void>>();
 /** per project and path: the save waiting for its moment */
 const pending = new Map<string, ReturnType<typeof setTimeout>>();
+/** typed and not saved yet, a refused save included */
+const edited = new Set<string>();
 const key = (projectId: string, path: string) => `${projectId}\n${path}`;
+const ofProject = (projectId: string) => (k: string) => k.startsWith(key(projectId, ''));
+const atOrUnder = (projectId: string, path: string) => (k: string) =>
+    k === key(projectId, path) || k.startsWith(`${key(projectId, path)}/`);
+
+const forgetEdited = (match: (k: string) => boolean) => [...edited].filter(match).forEach(k => edited.delete(k));
+
+function cancelSaves(match: (k: string) => boolean) {
+    for (const k of [...pending.keys()].filter(match)) {
+        clearTimeout(pending.get(k));
+        pending.delete(k);
+    }
+}
 
 const set = store.set;
 
@@ -64,6 +79,14 @@ export const watchScripts = store.subscribe;
 
 type ListDto = { scripts: ScriptEntry[]; folders: string[] };
 
+const entryOf = (s: ScriptEntry): ScriptEntry => ({
+    path: s.path,
+    importPath: s.importPath,
+    exports: s.exports,
+    changed: s.changed,
+    conflict: s.conflict,
+});
+
 /** reads the project's list of scripts from the server again (the code loaded stays, unless its script is gone) */
 export function reloadScripts(projectId: string): Promise<void> {
     const load = api<ListDto>(`/projects/${projectId}/scripts`).then(result => {
@@ -74,16 +97,11 @@ export function reloadScripts(projectId: string): Promise<void> {
 
         const paths = new Set(result.value.scripts.map(s => s.path));
         const contents = Object.fromEntries(Object.entries(projectScripts(projectId).contents).filter(([path]) => paths.has(path)));
+        forgetEdited(k => ofProject(projectId)(k) && !paths.has(k.slice(projectId.length + 1)));
         set(projectId, {
             status: 'ready',
             error: undefined,
-            scripts: result.value.scripts.map(s => ({
-                path: s.path,
-                importPath: s.importPath,
-                exports: s.exports,
-                changed: s.changed,
-                conflict: s.conflict,
-            })),
+            scripts: result.value.scripts.map(entryOf),
             folders: result.value.folders,
             contents,
         });
@@ -215,6 +233,9 @@ async function saveNow(projectId: string, path: string) {
     const latest = now.contents[path];
     // typed again while it saved: that change waits for its own save
     const changedSince = latest && latest.code !== content.code;
+    if (!changedSince) {
+        edited.delete(key(projectId, path));
+    }
     set(projectId, {
         contents: latest ? { ...now.contents, [path]: { ...latest, revision: result.value.revision } } : now.contents,
         // what it exports follows the code saved (auto-import offers it)
@@ -234,6 +255,7 @@ export function saveScript(projectId: string, path: string, code: string) {
     }
 
     set(projectId, { contents: { ...project.contents, [path]: { ...content, code } }, save: 'unsaved', saveError: undefined });
+    edited.add(key(projectId, path));
     clearTimeout(pending.get(key(projectId, path)));
     const large = scriptContentIssue(code);
     if (large) {
@@ -282,6 +304,8 @@ export async function commitScripts(projectId: string, paths: string[], message:
 export async function discardScript(projectId: string, path: string): Promise<ApiResult<{ revision: number }>> {
     const result = await api<{ revision: number }>(`/projects/${projectId}/scripts/discard`, { method: 'POST', body: { path } });
     if (result.ok) {
+        cancelSaves(atOrUnder(projectId, path));
+        forgetEdited(atOrUnder(projectId, path));
         await loadScriptContent(projectId, path, true);
         await reloadScripts(projectId);
         window.dispatchEvent(new Event(CHANGES_CHANGED));
@@ -291,6 +315,7 @@ export async function discardScript(projectId: string, path: string): Promise<Ap
 
 /** after a conflict: the list and the code loaded, as the server has them now */
 export async function reloadAll(projectId: string) {
+    forgetEdited(ofProject(projectId));
     await reloadScripts(projectId);
     await Promise.all(Object.keys(projectScripts(projectId).contents).map(path => loadScriptContent(projectId, path, true)));
     set(projectId, { save: 'saved', saveError: undefined });
@@ -303,20 +328,86 @@ export async function renameScriptPath(projectId: string, from: string, text: st
         method: 'POST',
         body: { from, to: normalizeScriptPath(text) },
     });
+    if (result.ok) {
+        forgetEdited(atOrUnder(projectId, from));
+    }
     await reloadScripts(projectId);
     return errorOf(result);
 }
 
 /** deletes a script, or a folder with everything in it */
 export async function deleteScriptPath(projectId: string, path: string): Promise<string | null> {
-    for (const k of [...pending.keys()].filter(k => k.startsWith(`${projectId}\n${path}`))) {
-        clearTimeout(pending.get(k));
-        pending.delete(k);
-    }
+    cancelSaves(atOrUnder(projectId, path));
+    forgetEdited(atOrUnder(projectId, path));
 
     const result = await api<{ path: string }>(`/projects/${projectId}/scripts/delete`, { method: 'POST', body: { path } });
     await reloadScripts(projectId);
     return errorOf(result);
+}
+
+async function reloadProjectFromOutside(projectId: string) {
+    const listed = await api<ListDto>(`/projects/${projectId}/scripts`);
+    if (!listed.ok) {
+        return;
+    }
+
+    const paths = new Set(listed.value.scripts.map(s => s.path));
+    const loaded = Object.entries(projectScripts(projectId).contents).filter(([path]) => paths.has(path));
+    const read = await Promise.all(
+        loaded
+            .filter(([path]) => !edited.has(key(projectId, path)))
+            .map(async ([path]) => {
+                const content = await api<{ content: string; revision: number }>(
+                    `/projects/${projectId}/scripts/content?path=${encodeURIComponent(path)}`,
+                );
+                return [path, content] as const;
+            }),
+    );
+
+    const now = projectScripts(projectId);
+    const scripts = listed.value.scripts.map(s => {
+        const kept = edited.has(key(projectId, s.path)) && now.scripts.find(own => own.path === s.path);
+        return kept || entryOf(s);
+    });
+    const next: Partial<ProjectScripts> = {};
+    if (!sameJson(scripts, now.scripts)) {
+        next.scripts = scripts;
+    }
+    if (!sameJson(listed.value.folders, now.folders)) {
+        next.folders = listed.value.folders;
+    }
+
+    let contents = now.contents;
+    const writable = () => (contents === now.contents ? (contents = { ...now.contents }) : contents);
+    for (const path of Object.keys(now.contents)) {
+        if (!paths.has(path) && !edited.has(key(projectId, path))) {
+            delete writable()[path];
+        }
+    }
+    for (const [path, content] of read) {
+        const own = now.contents[path];
+        // typed while it was read: what the page has wins
+        if (!own || edited.has(key(projectId, path)) || !content.ok) {
+            continue;
+        }
+        if (own.code !== content.value.content || own.revision !== content.value.revision) {
+            writable()[path] = { code: content.value.content, revision: content.value.revision };
+        }
+    }
+    if (contents !== now.contents) {
+        next.contents = contents;
+    }
+
+    if (Object.keys(next).length > 0) {
+        set(projectId, next);
+    }
+}
+
+/** an edit not saved stays; a project met only through an import (never listed, so still loading) follows too */
+const reloadScriptsFromOutside = oneAtATime(() => Promise.all(loadedProjects().map(reloadProjectFromOutside)));
+
+if (typeof window !== 'undefined') {
+    onScriptsChangedOutside(() => void reloadScriptsFromOutside());
 }
 
 /** who imports a path (a script, or anything in a folder): what a move or a delete would break */

@@ -5,8 +5,11 @@ import editorWorker from 'monaco-editor/editor/editor.worker?worker';
 import tsWorker from 'monaco-editor/language/typescript/ts.worker?worker';
 import { boundNames, SCRIPT_IMPORT_ROOT, scriptImportLine, scriptImportOfModule, scriptImports, scriptModuleUri } from '@flowtinus/core';
 import { loadedProjects, loadScriptContent, projectScripts, useProjectScripts, watchScripts } from '@/data/scripts/scripts-store';
+import { watchScriptsOutside } from '@/data/scripts/scripts-outside';
 import { allScripts, scriptByImport, useWorkspaceScripts, watchWorkspaceScripts, workspaceScripts, type WorkspaceScript } from '@/data/scripts/workspace-scripts';
 import { useWorkspaceHandle } from '@/data/workspaces/use-workspace';
+import { useHostDocument } from '@/host/host';
+import { useLocalServer } from '@/lib/server-connection';
 
 self.MonacoEnvironment = {
     getWorker: (_, label) => (label === 'typescript' || label === 'javascript' ? new tsWorker() : new editorWorker()),
@@ -223,17 +226,18 @@ ${s.path}`,
         }
     }
 
+    let recheck = false;
     if (workspace.status === 'ready') {
         const listed = new Set([...importOf.values()].map(scriptModuleUri));
         for (const model of monaco.editor.getModels()) {
             const uri = model.uri.toString();
             if (scriptImportOfModule(uri) && !listed.has(uri)) {
                 model.dispose();
+                recheck = true;
             }
         }
     }
 
-    let created = false;
     for (const projectId of loadedProjects()) {
         for (const [path, content] of Object.entries(projectScripts(projectId).contents)) {
             const importPath = importOf.get(`${projectId}
@@ -245,16 +249,17 @@ ${path}`);
             const model = monaco.editor.getModel(uri);
             if (!model) {
                 monaco.editor.createModel(content.code, 'typescript', uri);
-                created = true;
+                recheck = true;
             } else if (model.getValue() !== content.code) {
                 model.setValue(content.code);
+                recheck = true;
             }
         }
     }
 
-    // a script that arrived after some code was checked: Monaco checks only the code that changes, so the import it
-    // marked as missing stays marked; the same options again make it check everything open
-    if (created) {
+    // a script that arrived, changed or went after some code was checked: Monaco checks only the code that changes, so
+    // what it marked (or did not: an import of a removed script) stays; the same options again make it check everything open
+    if (recheck) {
         ts.typescriptDefaults.setCompilerOptions(ts.typescriptDefaults.getCompilerOptions());
     }
 
@@ -267,6 +272,10 @@ export function useScriptModels(projectId: string) {
     useProjectScripts(projectId);
     useWorkspaceScripts();
     const workspace = useWorkspaceHandle();
+    // a host document is the extension's webview, which follows its own scriptsChanged (its /health says local too)
+    const hosted = useHostDocument() !== null;
+    const local = useLocalServer();
+    useEffect(() => (hosted ? undefined : watchScriptsOutside(local)), [hosted, local]);
     useEffect(() => {
         currentWorkspace = workspace;
         syncScriptModels();

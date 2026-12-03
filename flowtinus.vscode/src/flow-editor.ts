@@ -90,6 +90,10 @@ export class FlowEditorProvider implements vscode.CustomTextEditorProvider {
         this.panels.get(document)?.changed();
     }
 
+    scriptsChanged(): void {
+        this.panels.forEach(flow => flow.scriptsChanged());
+    }
+
     willSave(event: vscode.TextDocumentWillSaveEvent): void {
         const flow = this.panels.get(event.document);
         if (flow) {
@@ -241,6 +245,10 @@ class FlowPanel {
         if (!this.applying) {
             this.post({ type: 'changed' });
         }
+    }
+
+    scriptsChanged(): void {
+        this.post({ type: 'scriptsChanged' });
     }
 
     flush(): Promise<vscode.TextEdit[]> {
