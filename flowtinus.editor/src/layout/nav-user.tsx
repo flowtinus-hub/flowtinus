@@ -1,10 +1,19 @@
+import { useState } from 'react';
 import { ChevronsUpDown, KeySquare, LogOut } from 'lucide-react';
 import { Link } from 'react-router';
 import { TOKENS_PATH } from '@/app/paths';
+import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar';
-import { initials, logout, type CurrentUser } from '@/auth/mock-user';
+import { signOut } from '@/auth/sign-out';
+import { hasUnsentEdits, waitForAutosaves } from '@/auth/unsent-edits';
+import { ConfirmDialog, type ConfirmTarget } from '@/components/confirm-dialog';
+import type { Me } from '@/data/workspaces/workspace';
+import { initials } from '@/lib/initials';
+import { useServerKind } from '@/lib/server-connection';
+
+type CurrentUser = Pick<Me, 'name' | 'email'>;
 
 function UserLine({ user }: { user: CurrentUser }) {
     return (
@@ -20,9 +29,52 @@ function UserLine({ user }: { user: CurrentUser }) {
     );
 }
 
-/** The logged-in user at the bottom of the sidebar; a click opens their menu: their Access tokens, then Logout. */
+/** modal, with no way to close it: an edit made while the sign-out is on its way would be lost */
+function SigningOutDialog({ open }: { open: boolean }) {
+    return (
+        <AlertDialog open={open}>
+            <AlertDialogContent onEscapeKeyDown={event => event.preventDefault()}>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>Signing out...</AlertDialogTitle>
+                    <AlertDialogDescription>Your last changes are saved first.</AlertDialogDescription>
+                </AlertDialogHeader>
+            </AlertDialogContent>
+        </AlertDialog>
+    );
+}
+
+/** The signed-in user at the bottom of the sidebar; a click opens their menu: their Access tokens, then Sign out. */
 export function NavUser({ user }: { user: CurrentUser }) {
     const { isMobile } = useSidebar();
+    const hasSignIn = useServerKind() === 'server';
+    const [confirm, setConfirm] = useState<ConfirmTarget | null>(null);
+    const [signingOut, setSigningOut] = useState(false);
+    const send = async () => {
+        setSigningOut(true);
+        const result = await signOut();
+        setSigningOut(result.ok);
+        return result;
+    };
+    const leave = async () => {
+        setSigningOut(true);
+        await waitForAutosaves();
+        const common = { busyLabel: 'Signing out...', onConfirm: send };
+        if (hasUnsentEdits()) {
+            setSigningOut(false);
+            setConfirm({
+                ...common,
+                title: 'Sign out without saving?',
+                description: 'Some of your changes are not saved. Signing out loses them.',
+                confirmLabel: 'Sign out',
+                destructive: true,
+            });
+            return;
+        }
+        const result = await send();
+        if (!result.ok) {
+            setConfirm({ ...common, title: 'You are still signed in', description: result.error.message, confirmLabel: 'Try again' });
+        }
+    };
 
     return (
         <SidebarMenu>
@@ -43,12 +95,18 @@ export function NavUser({ user }: { user: CurrentUser }) {
                                 <KeySquare /> Access tokens
                             </Link>
                         </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={logout}>
-                            <LogOut /> Log out
-                        </DropdownMenuItem>
+                        {hasSignIn && (
+                            <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onSelect={() => void leave()}>
+                                    <LogOut /> Sign out
+                                </DropdownMenuItem>
+                            </>
+                        )}
                     </DropdownMenuContent>
                 </DropdownMenu>
+                <ConfirmDialog target={confirm} onClose={() => setConfirm(null)} />
+                <SigningOutDialog open={signingOut} />
             </SidebarMenuItem>
         </SidebarMenu>
     );

@@ -2,6 +2,7 @@ import { createMiddleware } from 'hono/factory';
 import type { Keyring } from '#shared/crypto/keyring';
 import type { Database } from '#shared/database/database';
 import type { GitOptions } from '#features/git/git-config';
+import { contextOf } from '#features/authentication/identity';
 import { findApiToken } from '#features/api-tokens/api-tokens';
 import type { AppEnv } from '../app-env';
 
@@ -26,7 +27,7 @@ export const bearerAuth = (db: Database, keyring?: Keyring, git?: GitOptions) =>
         }
 
         // no workspace yet: each MCP call names the one it acts in (features/mcp/workspace-of-call.ts)
-        c.set('useCase', { workspaceId: '', userId: owner.userId, db, keyring, git });
+        c.set('useCase', contextOf(owner, { db, keyring, git }));
         c.set('scopes', owner.scopes);
         c.set('runScope', owner.runScope);
         await next();

@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, BIA, insertWorkspace, workspaceHandleOf, wsPath } from '../helpers/workspaces';
 import { commitAll, createBranch, git } from '../helpers/git-repos';
 import { Keyring } from '#shared/crypto/keyring';
@@ -25,7 +26,7 @@ describe("turning git off and on: the work branches' working copies are kept, hi
         const as = (user: string) => async (method: string, path: string, body?: unknown) => {
             const response = await app.request(wsPath(id, path), {
                 method,
-                headers: { 'x-user-id': user, 'content-type': 'application/json' },
+                headers: { ...(await signedIn(db, user)), 'content-type': 'application/json' },
                 body: body === undefined ? undefined : JSON.stringify(body),
             });
             return { status: response.status, body: (await response.json()) as any };

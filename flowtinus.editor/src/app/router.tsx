@@ -1,4 +1,5 @@
-import { createBrowserRouter, Navigate } from 'react-router';
+import { createBrowserRouter, matchRoutes, Navigate, type RouteObject } from 'react-router';
+import { SignedIn } from '@/auth/signed-in';
 import { AppShell } from '@/layout/app-shell';
 import { FlowEditorPage } from '@/pages/flow-editor/flow-editor-page';
 import { FlowsPage } from '@/pages/flows/flows-page';
@@ -13,6 +14,8 @@ import { TokensPage } from '@/pages/tokens/tokens-page';
 import { WorkspaceSettingsPage } from '@/pages/workspaces/workspace-settings-page';
 import { EnvironmentsPage } from '@/pages/environments/environments-page';
 import { WorkspacesPage } from '@/pages/workspaces/workspaces-page';
+import { SignInPage } from '@/pages/sign-in/sign-in-page';
+import { SIGN_IN_PATH } from './paths';
 import { HomeRedirect, WorkspaceScope } from './workspace-scope';
 
 /**
@@ -21,7 +24,7 @@ import { HomeRedirect, WorkspaceScope } from './workspace-scope';
  * tabs: flows, scripts, files. The runs, the workers, the list of workspaces and the user's access tokens are the environment's. The flow editor
  * has the whole screen (its own top bar, no sidebar), so it sits outside the shell. URLs in paths.ts.
  */
-export const router = createBrowserRouter([
+const pages: RouteObject[] = [
     {
         path: '/',
         element: <AppShell />,
@@ -57,4 +60,9 @@ export const router = createBrowserRouter([
         element: <WorkspaceScope />,
         children: [{ index: true, element: <FlowEditorPage /> }],
     },
+];
+
+export const router = createBrowserRouter([
+    { path: SIGN_IN_PATH, element: <SignInPage isPage={pathname => matchRoutes(pages, pathname) !== null} /> },
+    { element: <SignedIn />, children: pages },
 ]);

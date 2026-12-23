@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, insertWorkspace, wsPath } from '../helpers/workspaces';
 import { commitFiles, createBranch, git } from '../helpers/git-repos';
 import { fakeGitLab, type FakeGitLab } from '../helpers/fake-gitlab';
@@ -57,7 +58,7 @@ describe("the branches' protection on GitLab or GitHub, where it disagrees with 
         const call = async (method: string, path: string, body?: unknown) => {
             const response = await app.request(wsPath(id, path), {
                 method,
-                headers: { 'x-user-id': ANA, 'content-type': 'application/json' },
+                headers: { ...(await signedIn(db, ANA)), 'content-type': 'application/json' },
                 body: body === undefined ? undefined : JSON.stringify(body),
             });
             return { status: response.status, body: (await response.json()) as any };

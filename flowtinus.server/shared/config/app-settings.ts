@@ -4,6 +4,8 @@ import { join, resolve } from 'node:path';
 import { LOG_FORMATS, LOG_LEVELS, type LogFormat, type ServerLogLevel } from '../logging/logger';
 import { parseKeys, type KeyEntry } from '../crypto/keyring';
 import { isLocalHost } from './local-host';
+import { SESSION_LIMITS, type SessionLimits } from './session-limits';
+import { proxyList } from './trusted-proxies';
 
 /*
  * The instance's configuration, read once from the environment (Bun loads flowtinus.server/.env). Each environment (DEV,
@@ -23,6 +25,8 @@ export type AppSettings = {
     fireAndForgetPerWorker: number;
     workerColor?: string;
     editorUrl?: string;
+    session: SessionLimits;
+    trustedProxies: string[];
     /** the keys that encrypt the secrets (SECRETS_KEYS, the last one encrypts); empty = the fixed dev key, where appKeyring allows it */
     secretsKeys: KeyEntry[];
     gitClonesDir?: string;
@@ -171,6 +175,27 @@ function color(name: string, value: string | undefined): string | undefined {
     return `#${hex.length === 3 ? [...hex].map(d => d + d).join('') : hex}`;
 }
 
+function sessionLimits(env: Record<string, string | undefined>): SessionLimits {
+    const idleDays = integer('SESSION_IDLE_DAYS', env.SESSION_IDLE_DAYS, SESSION_LIMITS.idleDays, 1);
+    const maxDays = integer('SESSION_MAX_DAYS', env.SESSION_MAX_DAYS, Math.max(SESSION_LIMITS.maxDays, idleDays), 1);
+    if (maxDays < idleDays) {
+        throw new AppSettingsError(`SESSION_MAX_DAYS (${maxDays}) must not be less than SESSION_IDLE_DAYS (${idleDays}).`);
+    }
+
+    return { idleDays, maxDays };
+}
+
+function proxies(value: string | undefined): string[] {
+    const entries = list(value, []);
+    try {
+        proxyList(entries);
+    } catch (e) {
+        throw new AppSettingsError(`TRUSTED_PROXIES: ${(e as Error).message}.`);
+    }
+
+    return entries;
+}
+
 export function readAppSettings(env: Record<string, string | undefined> = process.env): AppSettings {
     const localRepo = gitClonePath('LOCAL_REPO', env.LOCAL_REPO);
     const environment = localRepo ? LOCAL_ENVIRONMENT : env.ENVIRONMENT?.trim() || 'DEV';
@@ -186,6 +211,8 @@ export function readAppSettings(env: Record<string, string | undefined> = proces
         fireAndForgetPerWorker: integer('FIRE_AND_FORGET_PER_WORKER', env.FIRE_AND_FORGET_PER_WORKER, 4, 1),
         editorUrl:
             publicUrl('EDITOR_URL', env.EDITOR_URL) ?? (hasDevDefaults({ seedDev, localRepo }) ? 'http://localhost:5180' : undefined),
+        session: sessionLimits(env),
+        trustedProxies: proxies(env.TRUSTED_PROXIES),
         secretsKeys: keys(env.SECRETS_KEYS),
         gitClonesDir: env.GIT_CLONES_DIR?.trim() || undefined,
         localRepo,

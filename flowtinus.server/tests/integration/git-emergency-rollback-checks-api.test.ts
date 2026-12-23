@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { connectionToYaml, repoFlowToYaml, type FlowFile, type FlowFileNode } from '@flowtinus/core';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, insertWorkspace, workspaceHandleOf, wsPath } from '../helpers/workspaces';
 import { commitFiles, createBranch, git } from '../helpers/git-repos';
 import { Keyring } from '#shared/crypto/keyring';
@@ -28,7 +29,7 @@ describe("the emergency rollback's checks: the tree with the old version swapped
         const call = async (method: string, path: string, body?: unknown) => {
             const response = await app.request(wsPath(id, path), {
                 method,
-                headers: { 'x-user-id': ANA, 'content-type': 'application/json' },
+                headers: { ...(await signedIn(db, ANA)), 'content-type': 'application/json' },
                 body: body === undefined ? undefined : JSON.stringify(body),
             });
             return { status: response.status, body: (await response.json()) as any };

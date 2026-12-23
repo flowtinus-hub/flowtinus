@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { connectionToYaml, GITATTRIBUTES, projectToYaml, repoFlowToYaml, workspaceToYaml, type FlowFile, type FlowFileNode } from '@flowtinus/core';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, insertMember, insertWorkspace, workspaceHandleOf, wsPath } from '../helpers/workspaces';
 import { commitFiles, git } from '../helpers/git-repos';
 import { Keyring } from '#shared/crypto/keyring';
@@ -46,7 +47,7 @@ describe("the reconcile applies the tip of the environment's branch", () => {
         const call = async (method: string, path: string, body?: unknown) => {
             const response = await app.request(wsPath(id, path), {
                 method,
-                headers: { 'x-user-id': ANA, 'content-type': 'application/json' },
+                headers: { ...(await signedIn(db, ANA)), 'content-type': 'application/json' },
                 body: body === undefined ? undefined : JSON.stringify(body),
             });
             return { status: response.status, body: (await response.json()) as any };
@@ -295,7 +296,7 @@ describe("the reconcile applies the tip of the environment's branch", () => {
         const editor = await insertMember(db, id, { name: 'Eve', role: 'editor' });
         const asEditor = await app.request(wsPath(id, `/git/archived-connections/${events.id}`), {
             method: 'DELETE',
-            headers: { 'x-user-id': editor },
+            headers: await signedIn(db, editor),
         });
         expect(asEditor.status).toBe(403);
         const pending = await call('DELETE', `/git/archived-connections/${spare.id}`);

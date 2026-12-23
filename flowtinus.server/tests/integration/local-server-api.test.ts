@@ -1,3 +1,4 @@
+import { postSignIn, signedIn } from '../helpers/signed-in';
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -60,7 +61,7 @@ describe('a local server: LOCAL reported, the git section read-only, and what be
     const call = (app: ReturnType<typeof createApp>) => async (method: string, path: string, body?: unknown) => {
         const response = await app.request(wsPath(workspaceId, path), {
             method,
-            headers: { 'x-user-id': ANA, 'content-type': 'application/json' },
+            headers: { ...(app === remote ? await signedIn(db, ANA) : {}), 'content-type': 'application/json' },
             body: body === undefined ? undefined : JSON.stringify(body),
         });
         return { status: response.status, body: (await response.json()) as any };
@@ -189,6 +190,15 @@ describe('a local server: LOCAL reported, the git section read-only, and what be
                 const answer = await me(headers);
                 expect(answer.status).toBe(200);
                 expect(((await answer.json()) as any).id).toBe(SEEDED_ADMIN.id);
+            }
+        });
+
+        test('has no sign-in and no sign-out', async () => {
+            const origin = 'http://localhost:5180';
+            const signOut = await local.request('/auth/sign-out', { method: 'POST', headers: { origin } });
+            for (const answer of [await postSignIn(local, { email: 'dev@example.com', password: 'any' }, { origin }), signOut]) {
+                expect(answer.status).toBe(409);
+                expect(answer.headers.get('set-cookie')).toBeNull();
             }
         });
 

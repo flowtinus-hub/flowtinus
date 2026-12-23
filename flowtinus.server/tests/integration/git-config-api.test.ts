@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createBranch } from '../helpers/git-repos';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, insertMember, insertWorkspace, wsPath } from '../helpers/workspaces';
 import { Keyring } from '#shared/crypto/keyring';
 import { openDatabase, type Database } from '#shared/database/database';
@@ -32,7 +33,7 @@ describe("a workspace's git configuration", () => {
         const call = async (method: string, path: string, body?: unknown, user = ANA) => {
             const response = await app.request(wsPath(id, path), {
                 method,
-                headers: { 'x-user-id': user, 'content-type': 'application/json' },
+                headers: { ...(await signedIn(db, user)), 'content-type': 'application/json' },
                 body: body === undefined ? undefined : JSON.stringify(body),
             });
             return { status: response.status, body: (await response.json()) as any };
@@ -97,7 +98,7 @@ describe("a workspace's git configuration", () => {
         const strict = createApp(db, 'QA', keyring, undefined, { git: { clonesDir: join(dir, 'clones-strict') } });
         const topology = await strict.request(wsPath(id, '/git/topology'), {
             method: 'POST',
-            headers: { 'x-user-id': ANA, 'content-type': 'application/json' },
+            headers: { ...(await signedIn(db, ANA)), 'content-type': 'application/json' },
             body: JSON.stringify({ confirm: true }),
         });
         const refused = (await topology.json()) as any;

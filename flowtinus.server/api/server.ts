@@ -24,6 +24,8 @@ if (config.localRepo) {
 await followRunEvents(db);
 const app = createApp(db, config.environment, keyring, logger, {
     editorUrl,
+    session: config.session,
+    trustedProxies: config.trustedProxies,
     git: { allowFileUrls: config.seedDev, clonesDir: config.gitClonesDir, localRepo: config.localRepo },
 });
 

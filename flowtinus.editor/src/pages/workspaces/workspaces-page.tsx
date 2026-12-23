@@ -98,6 +98,10 @@ export function WorkspacesPage() {
     const workspaces = useResource(`workspaces:${status}`, () => listWorkspaces(status));
     const { state } = useMe();
     const [creating, setCreating] = useState(false);
+    const me = state.status === 'ready' ? state.me : null;
+    const noWorkspace = `You are signed in as ${me?.email ?? ''}, but you are not a member of any workspace yet. ${
+        me?.isAdmin ? 'Create one, or ask' : 'Ask'
+    } an admin of a workspace to add you to it with this email.`;
 
     return (
         <div className="mx-auto flex w-full max-w-screen-2xl flex-1 flex-col gap-6">
@@ -107,7 +111,7 @@ export function WorkspacesPage() {
                     <Button variant="outline" onClick={() => setParams(status === 'active' ? { status: 'archived' } : {})}>
                         {status === 'active' ? 'Archived' : 'Active'}
                     </Button>
-                    {state.status === 'ready' && state.me.isAdmin && (
+                    {me?.isAdmin && (
                         <Button onClick={() => setCreating(true)}>
                             <Plus /> New workspace
                         </Button>
@@ -120,7 +124,7 @@ export function WorkspacesPage() {
                 onRetry={workspaces.reload}
                 empty={{
                     icon: Layers,
-                    text: status === 'active' ? 'You are not a member of any workspace yet.' : 'No archived workspaces.',
+                    text: status === 'active' ? noWorkspace : 'No archived workspaces.',
                 }}
                 isEmpty={items => items.length === 0}
             >

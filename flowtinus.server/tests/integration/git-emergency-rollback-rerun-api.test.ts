@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, insertWorkspace, wsPath } from '../helpers/workspaces';
 import { createBranch, git } from '../helpers/git-repos';
 import { Keyring } from '#shared/crypto/keyring';
@@ -26,14 +27,14 @@ describe('"Run again" during and after an emergency rollback: a click does not r
         const call = async (method: string, path: string) => {
             const response = await app.request(wsPath(id, path), {
                 method,
-                headers: { 'x-user-id': ANA, 'content-type': 'application/json' },
+                headers: { ...(await signedIn(db, ANA)), 'content-type': 'application/json' },
             });
             return { status: response.status, body: (await response.json()) as any };
         };
         const send = async (method: string, path: string, body: unknown) => {
             const response = await app.request(wsPath(id, path), {
                 method,
-                headers: { 'x-user-id': ANA, 'content-type': 'application/json' },
+                headers: { ...(await signedIn(db, ANA)), 'content-type': 'application/json' },
                 body: JSON.stringify(body),
             });
             return { status: response.status, body: (await response.json()) as any };

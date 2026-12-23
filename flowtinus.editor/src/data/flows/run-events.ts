@@ -1,5 +1,5 @@
 import type { RunProgress, RunRecord } from '@flowtinus/core';
-import { apiHeaders } from '@/lib/api';
+import { openStream } from '@/lib/api';
 import type { RunUsage } from './flows-api';
 
 /** the "event: x" + "data: {...}" blocks of a server-sent events stream, as they come (`rest`: an unfinished block) */
@@ -28,12 +28,12 @@ export async function followRun(
     onProgress: (progress: RunProgress) => void,
 ): Promise<{ record: RunRecord; usage: RunUsage | null } | null> {
     try {
-        const response = await fetch(`/api/runs/${id}/events`, { headers: { ...apiHeaders(), accept: 'text/event-stream' } });
-        if (!response.ok || !response.body) {
+        const stream = await openStream(`/runs/${id}/events`);
+        if (!stream) {
             return null;
         }
 
-        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
         let buffer = '';
         let usage: RunUsage | null = null;
         for (;;) {

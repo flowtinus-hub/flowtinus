@@ -1,0 +1,43 @@
+import type { Context } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { createMiddleware } from 'hono/factory';
+import { contextOf, type Identity } from '#features/authentication/identity';
+import { findSession } from '#features/authentication/session';
+import { isLocalServer } from '#features/git/local-server';
+import type { SessionLimits } from '#shared/config/session-limits';
+import { SEEDED_ADMIN } from '#shared/database/seed-dev';
+import type { UseCaseContext } from '#shared/use-cases/use-case-context';
+import type { AppEnv } from '../app-env';
+
+const COOKIE = 'flowtinus';
+const ATTRIBUTES = { prefix: 'host', path: '/', httpOnly: true, secure: true, sameSite: 'Lax' } as const;
+
+export const readSessionCookie = (c: Context) => getCookie(c, COOKIE, 'host');
+
+export const writeSessionCookie = (c: Context, value: string, limits: SessionLimits) =>
+    setCookie(c, COOKIE, value, { ...ATTRIBUTES, maxAge: limits.maxDays * 24 * 60 * 60 });
+
+export const dropSessionCookie = (c: Context) => deleteCookie(c, COOKIE, ATTRIBUTES);
+
+export const sessionAuth = (server: Pick<UseCaseContext, 'db' | 'keyring' | 'git'>, limits: SessionLimits, now: () => Date) =>
+    createMiddleware<AppEnv>(async (c, next) => {
+        let identity: Identity | null;
+        if (isLocalServer(server.git)) {
+            identity = { userId: SEEDED_ADMIN.id };
+        } else {
+            const cookie = readSessionCookie(c);
+            identity = cookie ? await findSession(server.db, cookie, limits, now()) : null;
+        }
+        if (!identity) {
+            return c.json({ error: { code: 'unauthenticated', message: 'Sign in to go on.' } }, 401);
+        }
+
+        // the cookie is the browser's, shared by its tabs: a page opened by one user must not act as the next one
+        const page = c.req.header('x-signed-in-as');
+        if (page !== undefined && page !== identity.userId) {
+            return c.json({ error: { code: 'another-user', message: 'Another user signed in in this browser.' } }, 401);
+        }
+
+        c.set('useCase', contextOf(identity, server));
+        await next();
+    });

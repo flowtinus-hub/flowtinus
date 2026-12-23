@@ -1,5 +1,7 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test';
-import { insertWorkspace } from '../helpers/workspaces';
+import { PasswordAdapter } from '#features/authentication/password';
+import { DEV_WORKSPACE_ID, SEEDED_ADMIN, seedDev } from '#shared/database/seed-dev';
+import { ANA, insertMember, insertWorkspace } from '../helpers/workspaces';
 import { openDatabase } from '../../shared/database/database';
 import { migrate, readMigrations } from '../../shared/database/migrate';
 
@@ -42,6 +44,9 @@ describe('database', () => {
                     'schema_migrations',
                     'script_blobs',
                     'script_folders',
+                    'sessions',
+                    'sign_in_attempts',
+                    'user_passwords',
                     'working_copy',
                     'secrets',
                     'supervisors',
@@ -60,6 +65,44 @@ describe('database', () => {
         const db = await openDatabase('memory://');
         try {
             expect(await migrate(db)).toEqual([]);
+        } finally {
+            await db.close();
+        }
+    });
+
+    test('a database from before the sessions keeps its users, workspaces, memberships and work, and its admin signs in', async () => {
+        const db = await openDatabase('memory://');
+        try {
+            await db.exec('DROP TABLE sessions, user_passwords, sign_in_attempts');
+            await db.query("DELETE FROM schema_migrations WHERE name = '23_sessions.sql'");
+            await db.query("INSERT INTO workspaces (id, handle, name) VALUES ($1, 'renamed', 'Renamed')", [DEV_WORKSPACE_ID]);
+            await insertMember(db, DEV_WORKSPACE_ID, { id: SEEDED_ADMIN.id, name: 'Renamed too', isAdmin: true });
+            await db.query('UPDATE users SET email = $1 WHERE id = $2', [SEEDED_ADMIN.email, SEEDED_ADMIN.id]);
+            await insertMember(db, DEV_WORKSPACE_ID, { id: ANA, role: 'viewer' });
+            const projectId = crypto.randomUUID();
+            await db.query("INSERT INTO projects (id, workspace_id, name, description) VALUES ($1, $2, 'Sales', '')", [
+                projectId,
+                DEV_WORKSPACE_ID,
+            ]);
+            const kept = async () => ({
+                users: await db.query('SELECT * FROM users WHERE id = ANY($1) ORDER BY id', [[SEEDED_ADMIN.id, ANA]]),
+                members: await db.query('SELECT * FROM workspace_members WHERE user_id = ANY($1) ORDER BY user_id', [
+                    [SEEDED_ADMIN.id, ANA],
+                ]),
+                workspaces: await db.query('SELECT * FROM workspaces'),
+                projects: await db.query('SELECT * FROM projects'),
+            });
+            const before = await kept();
+
+            expect(await migrate(db)).toEqual(['23_sessions.sql']);
+            await seedDev(db);
+            expect(await kept()).toEqual(before);
+
+            const proof = await new PasswordAdapter(db, () => new Date()).prove({
+                email: SEEDED_ADMIN.email,
+                password: SEEDED_ADMIN.password,
+            });
+            expect(proof?.who).toEqual({ userId: SEEDED_ADMIN.id });
         } finally {
             await db.close();
         }

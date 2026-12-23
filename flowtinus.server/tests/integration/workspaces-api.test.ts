@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { openDatabase, type Database } from '#shared/database/database';
 import { SEEDED_ADMIN, DEV_WORKSPACE_ID, seedDev } from '#shared/database/seed-dev';
+import { signedIn } from '../helpers/signed-in';
 import { insertMember, insertUser } from '../helpers/workspaces';
 import { createApp } from '../../api/app';
 
@@ -13,7 +14,7 @@ describe('workspaces and their members', () => {
     const call = async (user: string, method: string, path: string, body?: unknown) => {
         const response = await app.request(path, {
             method,
-            headers: { 'x-user-id': user, 'content-type': 'application/json' },
+            headers: { ...(await signedIn(db, user)), 'content-type': 'application/json' },
             body: body === undefined ? undefined : JSON.stringify(body),
         });
         return { status: response.status, body: (await response.json()) as Record<string, any> };
@@ -30,7 +31,6 @@ describe('workspaces and their members', () => {
     test('/me: the user and their workspaces, with their role', async () => {
         const me = await dev('GET', '/me');
         expect(me.body).toMatchObject({ id: SEEDED_ADMIN.id, isAdmin: true, workspaces: [{ handle: 'dev', name: 'Dev', role: 'admin' }] });
-        expect((await call(crypto.randomUUID(), 'GET', '/me')).status).toBe(404);
     });
 
     test('only an admin of the environment creates a workspace, and becomes its admin; the handle is checked and unique', async () => {

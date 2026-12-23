@@ -3,6 +3,7 @@ import { chmod, mkdtemp, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, BIA, insertWorkspace, workspaceHandleOf, wsPath } from '../helpers/workspaces';
 import { commitAll, commitFiles, createBranch, git } from '../helpers/git-repos';
 import { Keyring } from '#shared/crypto/keyring';
@@ -26,7 +27,7 @@ describe("a flow's deploy is a commit on the environment's branch", () => {
         const call = async (method: string, path: string, body?: unknown, user = ANA) => {
             const response = await app.request(wsPath(id, path), {
                 method,
-                headers: { 'x-user-id': user, 'content-type': 'application/json' },
+                headers: { ...(await signedIn(db, user)), 'content-type': 'application/json' },
                 body: body === undefined ? undefined : JSON.stringify(body),
             });
             return { status: response.status, body: (await response.json()) as any };
@@ -292,7 +293,10 @@ describe("a flow's deploy is a commit on the environment's branch", () => {
         const otherKeys = createApp(db, 'DEV', new Keyring([{ version: 'u', key: new Uint8Array(32).fill(9) }]), undefined, {
             git: { clonesDir: join(dir, 'clones') },
         });
-        const deployed = await otherKeys.request(wsPath(id, `/flows/${orders}/deploy`), { method: 'POST', headers: { 'x-user-id': ANA } });
+        const deployed = await otherKeys.request(wsPath(id, `/flows/${orders}/deploy`), {
+            method: 'POST',
+            headers: await signedIn(db, ANA),
+        });
         expect(deployed.status).toBe(502);
         expect(((await deployed.json()) as any).error.message).toContain('cannot be decrypted');
 
