@@ -22,9 +22,9 @@ describe.skipIf(!container)('identities linked and users provisioned at once, on
     let count = 0;
 
     const browser = () => new Browser(() => app);
-    const configure = (password: boolean) => {
+    const configure = (password: boolean, linkByEmail = true) => {
         const provider = { id: 'company', name: 'Company', issuer: '', ...CLIENT, trustEmailWhenUnverifiedClaimMissing: false };
-        const providers = [{ ...provider, issuer: fake.issuer, linkByEmail: true, provision: true }];
+        const providers = [{ ...provider, issuer: fake.issuer, linkByEmail, provision: true }];
         app = createApp(db, 'DEV', undefined, undefined, { editorUrl: 'http://localhost', signIn: { password, providers } });
     };
     const times = <T>(work: (i: number) => Promise<T>) => Promise.all(Array.from({ length: AT_ONCE }, (_, i) => work(i)));
@@ -59,17 +59,22 @@ describe.skipIf(!container)('identities linked and users provisioned at once, on
         await container?.stop();
     });
 
-    test('first sign-ins of one identity make one user, and each opens a session', async () => {
-        for (let round = 0; round < ROUNDS; round++) {
-            const sub = `one-${++count}`;
-            const answers = await together(await times(() => readyToSignIn({ sub, email: `${sub}@example.com` })));
-            expect(answers.map(({ page }) => page)).toEqual(Array(AT_ONCE).fill('/login?'));
-            expect(new Set(await Promise.all(answers.map(({ from }) => idOf(from)))).size).toBe(1);
-            expect(await db.query('SELECT 1 FROM users WHERE email = $1', [`${sub}@example.com`])).toHaveLength(1);
-            const recorded = "SELECT 1 FROM audit_events WHERE action = 'user-provisioned' AND target_id = $1";
-            expect(await db.query(recorded, [(await usersWith(sub))[0]!.user_id])).toHaveLength(1);
-        }
-    });
+    test.each([true, false])(
+        'first sign-ins of one identity make one user, and each opens a session (linking by email: %p)',
+        async linkByEmail => {
+            configure(true, linkByEmail);
+            for (let round = 0; round < ROUNDS; round++) {
+                const sub = `one-${++count}`;
+                const answers = await together(await times(() => readyToSignIn({ sub, email: `${sub}@example.com` })));
+                expect(answers.map(({ page }) => page)).toEqual(Array(AT_ONCE).fill('/login?'));
+                expect(new Set(await Promise.all(answers.map(({ from }) => idOf(from)))).size).toBe(1);
+                expect(await db.query('SELECT 1 FROM users WHERE email = $1', [`${sub}@example.com`])).toHaveLength(1);
+                const recorded = "SELECT 1 FROM audit_events WHERE action = 'user-provisioned' AND target_id = $1";
+                expect(await db.query(recorded, [(await usersWith(sub))[0]!.user_id])).toHaveLength(1);
+            }
+            configure(true);
+        },
+    );
 
     test('first sign-ins of people whose handles would be the same make a user each', async () => {
         for (let round = 0; round < ROUNDS; round++) {

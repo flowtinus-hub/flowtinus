@@ -2,7 +2,7 @@
 
 Flowtinus runs no model. It gives **your own agent** (Copilot, Claude, Cursor, Codex…) tools to read, write, validate
 and test flows the way the editor does, through a remote MCP server at `/mcp` on the API (`http://localhost:5190/mcp`
-in development). The plan and its decisions: [plan.md](plan.md).
+in development, `<EDITOR_URL>/api/mcp` behind the proxy). The plan and its decisions: [plan.md](plan.md).
 
 What an agent can do: read the catalog of components, list projects, folders, flows, scripts and the names of
 connections, variables and secrets; create a workspace's variables or change their values; test a connection (and see which server it reaches); read a flow's draft as YAML;

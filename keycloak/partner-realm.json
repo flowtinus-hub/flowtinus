@@ -1,0 +1,44 @@
+{
+  "realm": "partner",
+  "displayName": "A partner of Flowtinus development",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "clients": [
+    {
+      "clientId": "flowtinus",
+      "name": "Flowtinus",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "flowtinus-dev-partner-client",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["${FLOWTINUS_EDITOR_URL}/api/auth/oidc/partner/return"],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    }
+  ],
+  "users": [
+    {
+      "id": "00000000-0000-4000-9000-000000000005",
+      "username": "partner",
+      "email": "partner@partner.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Partner",
+      "lastName": "Dev",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "flowtinus-dev-partner",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}
