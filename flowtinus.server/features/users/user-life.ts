@@ -35,6 +35,7 @@ export async function changeStatus(
     change: StatusChange,
     by: string,
     request: RequestContext,
+    details?: Record<string, string>,
 ): Promise<UseCaseResult<{ status: UserStatus }>> {
     const { from, to, action }: Change = CHANGES[change];
     const status = to(user);
@@ -51,7 +52,7 @@ export async function changeStatus(
           WHERE id = $1`,
         [user.id, status, at],
     );
-    await recordIdentityEvent(tx, { action, ...about });
+    await recordIdentityEvent(tx, { action, details, ...about });
     await tx.query('DELETE FROM user_links WHERE user_id = $1', [user.id]);
     if (status === 'deactivated') {
         if (user.isAdmin) {

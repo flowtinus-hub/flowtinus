@@ -27,6 +27,7 @@ describe('database', () => {
                     'deployment_history',
                     'deployed_scripts',
                     'deployments',
+                    'emergency_recovery',
                     'emergency_rollbacks',
                     'external_identities',
                     'flow_schedules',

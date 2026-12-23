@@ -20,7 +20,7 @@ import { readSessionCookie, writeSessionCookie } from '../middlewares/session-au
 import { LinkToken } from './links.routes';
 import { EditorPage } from './editor-page';
 import { jsonBody } from './request-input';
-import { FROM_SESSION, SIGN_IN_COOKIE, startWithProvider, unknownMethod } from './start-with-provider';
+import { FROM_EMERGENCY, FROM_SESSION, SIGN_IN_COOKIE, startWithProvider, unknownMethod } from './start-with-provider';
 import { tooManyAttempts } from './too-many-attempts';
 
 export type OidcRoutesOptions = SessionConfig & { editorUrl: string | undefined; adapters: Map<string, OidcAdapter> };
@@ -38,6 +38,7 @@ const PAGE: Record<Exclude<SignInPurpose, FromSession>['kind'], string> = {
     invitation: '/invite',
     recovery: '/recover',
     setup: '/setup',
+    emergency: '/emergency',
 };
 
 /** the page says it in its own words: no text of the provider's, nor of whoever wrote the address, is shown */
@@ -56,12 +57,13 @@ function pageAfter({ purpose, refused }: Finished, state: string | null): string
     }
     if (refused) {
         query.set('refused', refused);
-    } else if (purpose.kind === 'recovery') {
+    } else if (purpose.kind === 'recovery' || purpose.kind === 'emergency') {
         query.set('done', 'true');
     } else if (purpose.kind !== 'sign-in') {
         return '/';
     }
-    return `${PAGE[purpose?.kind ?? 'sign-in']}?${query}`;
+    const kind = purpose?.kind ?? (state?.startsWith(FROM_EMERGENCY) ? 'emergency' : 'sign-in');
+    return `${PAGE[kind]}?${query}`;
 }
 
 export function oidcRoutes(db: Database, { editorUrl, adapters, ...sessions }: OidcRoutesOptions) {

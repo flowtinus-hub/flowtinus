@@ -7,6 +7,8 @@ import type { SessionConfig } from '#shared/config/session-limits';
 import { transactionAgainIfBeaten } from '#shared/database/unique-violation';
 import type { RequestContext } from '#shared/use-cases/use-case-context';
 import type { UseCaseError } from '#shared/use-cases/use-case-result';
+import { BY_EMERGENCY, recoverInEmergency } from './emergency-recovery';
+import { findEmergencySession } from './emergency-session';
 import { userOfNewIdentity } from './first-sign-in';
 import { linkFromSession, reauthenticateWithProvider } from './from-session';
 import { cameThrough, invitedIdentity, newIdentity, userLinkedTo } from './external-identities';
@@ -16,7 +18,7 @@ import { setUpServer } from './setup';
 import { recordWaits, signIn } from './sign-in';
 import { takeAddressAttempt } from './sign-in-attempts';
 import { findSession } from './session';
-import { isFromSession, takeStarted, type FromSession, type SignInPurpose } from './started-sign-ins';
+import { isFromSession, takeStarted, type FromEmergency, type FromSession, type SignInPurpose } from './started-sign-ins';
 
 type Return = { state: string | null; query: string; browser: string | undefined; before: string | undefined };
 
@@ -49,6 +51,17 @@ export async function finishSignIn(
             await finish(db, purpose, proof, method, request);
             return { purpose, refused: null, session: null };
         }
+        if (purpose.kind === 'emergency') {
+            const session = before ? await findEmergencySession(db, before, request.now) : null;
+            const recovered =
+                session?.sessionId === purpose.sessionId
+                    ? await recoverInEmergency(db, session, newIdentity(proof, adapter.provider, request), request)
+                    : null;
+            if (!recovered?.ok) {
+                throw new SignInRefused('session-changed');
+            }
+            return { purpose, refused: null, session: null };
+        }
         return { purpose, refused: null, session: await serve(db, purpose, proof, adapter, before, request) };
     } catch (error) {
         if (!(error instanceof SignInRefused)) {
@@ -62,7 +75,7 @@ export async function finishSignIn(
 /** the value of the session it opens, if any; a refusal is thrown */
 async function serve(
     db: Database,
-    purpose: Exclude<SignInPurpose, FromSession>,
+    purpose: Exclude<SignInPurpose, FromSession | FromEmergency>,
     proof: OidcProof,
     { provider }: OidcAdapter,
     before: string | undefined,
@@ -126,6 +139,7 @@ const ACTION: Record<Exclude<SignInPurpose['kind'], 'reauthentication'>, Identit
     invitation: 'invitation-accepted',
     recovery: 'recovery-used',
     setup: 'setup',
+    emergency: 'recovery-used',
 };
 
 const RECORDED_BY_SETUP = new Set<SignInRefusal>(['code-void', 'email-taken', 'setup-over']);
@@ -136,13 +150,14 @@ async function recordRefusal(db: Database, purpose: SignInPurpose, method: strin
     const attempt = await takeAddressAttempt(db, client.address, now);
     // as with a wrong password, a reauthentication refused is no event: the session goes on as it was
     if (attempt.allowed && purpose.kind !== 'reauthentication' && !RECORDED_BY_SETUP.has(refusal.reason)) {
-        const { details, userId = purpose.kind === 'link' ? purpose.userId : undefined } = refusal.about;
+        const own = purpose.kind === 'link' || purpose.kind === 'emergency' ? purpose.userId : undefined;
+        const { details, userId = own } = refusal.about;
         await recordIdentityEvent(db, {
             action: ACTION[purpose.kind],
             result: 'failure',
-            actor: purpose.kind === 'link' ? { userId: purpose.userId } : 'unknown',
+            actor: own ? { userId: own } : 'unknown',
             target: userId ? { type: 'user', id: userId } : undefined,
-            details: { method, refused: refusal.reason, ...details },
+            details: { method, refused: refusal.reason, ...(purpose.kind === 'emergency' && BY_EMERGENCY), ...details },
             client,
             at: now,
         });

@@ -57,4 +57,6 @@ export const ACTION_LABEL: Record<string, string> = {
     'identity-linked': 'Identity linked',
     'identity-unlinked': 'Identity unlinked',
     'user-provisioned': 'User made by a provider',
+    'emergency-recovery-created': 'Emergency recovery made',
+    'emergency-recovery-used': 'Emergency recovery used',
 };

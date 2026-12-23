@@ -29,6 +29,7 @@
     "flowtinus": "bun flowtinus.cli/src/bin.ts",
     "migrate": "bun run --cwd=flowtinus.server migrate",
     "setup-code": "bun run --cwd=flowtinus.server setup-code",
+    "emergency-recovery": "bun run --cwd=flowtinus.server emergency-recovery",
     "docs": "bun docs/components/generate.ts",
     "docs:check": "bun docs/components/generate.ts --check",
     "lint": "oxlint --disable-nested-config -c .oxlintrc.curly.json . && prettier --check . && bun run docs:check",

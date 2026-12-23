@@ -1,6 +1,7 @@
 import { recordIdentityEvent } from '#features/audit/identity-events';
 import type { InvitedUser } from '#features/authentication/external-identities';
 import type { NewSignInMethod } from '#features/authentication/identity';
+import { hashOfSecret, newSecretValue } from '#features/authentication/secret-value';
 import { endSessions } from '#features/authentication/session';
 import { signIn } from '#features/authentication/sign-in';
 import { forgiveAttempts } from '#features/authentication/sign-in-attempts';
@@ -16,14 +17,14 @@ const HOURS: Record<LinkKind, number> = { invitation: 7 * 24, recovery: 1 };
 
 const WHAT: Record<LinkKind, string> = { invitation: 'invitation', recovery: 'recovery link' };
 
-export const linkHashOf = (token: string) => new Bun.CryptoHasher('sha256').update(token).digest('hex');
+export const linkHashOf = hashOfSecret;
 
 /** `token`: shown once to who made it, and kept nowhere */
 export type NewLink = { token: string; expiresAt: string };
 
 /** voids the one before it, and keeps what an invitation says of the email at the provider */
 export async function makeLink(tx: Database, userId: string, kind: LinkKind, now: Date): Promise<NewLink> {
-    const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
+    const token = newSecretValue();
     const expiresAt = new Date(now.getTime() + HOURS[kind] * 60 * 60 * 1000);
     await tx.query(
         `INSERT INTO user_links (user_id, kind, token_hash, expires_at) VALUES ($1, $2, $3, $4)
@@ -99,14 +100,23 @@ export const acceptInvitation = (
         return success({ userId: user.id, value: await signIn(tx, session, before, request) });
     });
 
+/** with the user's row locked, once they have their new way to sign in */
+export async function accessRecovered(
+    tx: Database,
+    { id, email }: ManagedUser,
+    request: RequestContext,
+    details?: Record<string, string>,
+): Promise<void> {
+    const { client, now: at } = request;
+    await tx.query("DELETE FROM user_links WHERE user_id = $1 AND kind = 'recovery'", [id]);
+    await recordIdentityEvent(tx, { action: 'recovery-used', actor: { userId: id }, target: { type: 'user', id }, details, client, at });
+    await endSessions(tx, id, 'all', request);
+    // the wait their own wrong passwords started would keep them out with the new one
+    await forgiveAttempts(tx, { email, address: null });
+}
+
 export const recoverAccess = (db: Database, linkHash: string, by: NewSignInMethod, request: RequestContext) =>
     withLink(db, { kind: 'recovery', linkHash, by }, request, async (tx, user) => {
-        const { client, now: at } = request;
-        await tx.query("DELETE FROM user_links WHERE user_id = $1 AND kind = 'recovery'", [user.id]);
-        const actor = { userId: user.id };
-        await recordIdentityEvent(tx, { action: 'recovery-used', actor, target: { type: 'user', id: user.id }, client, at });
-        await endSessions(tx, user.id, 'all', request);
-        // the wait their own wrong passwords started would keep them out with the new one
-        await forgiveAttempts(tx, { email: user.email, address: null });
+        await accessRecovered(tx, user, request);
         return success({ userId: user.id });
     });

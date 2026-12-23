@@ -271,6 +271,7 @@ function About({ event }: { event: IdentityEvent }) {
             )}
             <RefusedBy details={details} />
             {details.by === 'email' && <span className="block text-xs text-muted-foreground">By the email {details.method} proved</span>}
+            {details.by === 'emergency' && <span className="block text-xs text-muted-foreground">In an emergency recovery</span>}
             {details.emailAtProvider && (
                 <span className="block text-xs text-muted-foreground">
                     Email at {details.method}: {details.emailAtProvider}

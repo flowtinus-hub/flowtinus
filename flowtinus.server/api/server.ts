@@ -8,6 +8,7 @@ import { seedDev, seedLocal } from '../shared/database/seed-dev';
 import { createLogger } from '../shared/logging/logger';
 import { processName } from '../shared/runtime/container-name';
 import { startAuditRetention } from '../features/audit/retention';
+import { needsEmergencyRecovery } from '../features/authentication/emergency-recovery';
 import { endSessionsOfRemovedMethods } from '../features/authentication/session';
 import { followRunEvents } from '../features/runs/run-events';
 import { createApp } from './app';
@@ -28,6 +29,11 @@ if (!config.localRepo) {
     const ended = await endSessionsOfRemovedMethods(db, signIn, config.session, new Date());
     if (ended > 0) {
         logger.info('Sessions of sign-in methods this server no longer has were ended', { ended });
+    }
+    if (await needsEmergencyRecovery(db, signIn)) {
+        logger.warn(
+            'No server admin can sign in with the methods of this server. Make an emergency link on it: bun run emergency-recovery <email>, or in Docker bun flowtinus.server/api/emergency-recovery-cli.ts <email>',
+        );
     }
 }
 
