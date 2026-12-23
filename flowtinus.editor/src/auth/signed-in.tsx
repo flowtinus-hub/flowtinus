@@ -70,7 +70,7 @@ export function SignedIn() {
     if (session.status === 'signed-out') {
         return <ClosedPage title="You signed out in another tab" />;
     }
-    if (state.status === 'loading') {
+    if (session.status === 'leaving' || state.status === 'loading') {
         return null;
     }
     if (state.status === 'error') {
