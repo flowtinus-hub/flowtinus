@@ -19,10 +19,11 @@ import { WorkspacesPage } from '@/pages/workspaces/workspaces-page';
 import { SignInPage } from '@/pages/sign-in/sign-in-page';
 import { SetupPage } from '@/pages/setup/setup-page';
 import { AuditPage } from '@/pages/audit/audit-page';
+import { EmergencyPage } from '@/pages/emergency/emergency-page';
 import { InvitePage, RecoverPage } from '@/pages/link/link-pages';
 import { ServerWorkspacesPage } from '@/pages/server-workspaces/server-workspaces-page';
 import { UsersPage } from '@/pages/users/users-page';
-import { AUDIT_PATH, INVITE_PATH, PROVIDER_RETURN_PATH, RECOVER_PATH, SERVER_WORKSPACES_PATH, SETUP_PATH, SIGN_IN_PATH, USERS_PATH } from './paths';
+import { AUDIT_PATH, EMERGENCY_PATH, INVITE_PATH, PROVIDER_RETURN_PATH, RECOVER_PATH, SERVER_WORKSPACES_PATH, SETUP_PATH, SIGN_IN_PATH, USERS_PATH } from './paths';
 import type { IsPage } from './page-after';
 import { HomeRedirect, WorkspaceScope } from './workspace-scope';
 
@@ -81,6 +82,7 @@ export const router = createBrowserRouter([
     { path: SETUP_PATH, element: <SetupPage /> },
     { path: INVITE_PATH, element: <InvitePage /> },
     { path: RECOVER_PATH, element: <RecoverPage /> },
+    { path: EMERGENCY_PATH, element: <EmergencyPage /> },
     { path: PROVIDER_RETURN_PATH, element: <ProviderReturnPage isPage={isPage} /> },
     { element: <SignedIn />, children: pages },
 ]);

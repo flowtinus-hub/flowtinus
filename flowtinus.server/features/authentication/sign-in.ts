@@ -1,6 +1,7 @@
 import { recordIdentityEvent, type IdentityEvent } from '#features/audit/identity-events';
 import type { Database } from '#shared/database/database';
 import type { RequestContext } from '#shared/use-cases/use-case-context';
+import { endEmergencySession } from './emergency-session';
 import { endSession, openSession, recordSessionEnded, type NewSession } from './session';
 import type { Counted } from './sign-in-attempts';
 
@@ -10,6 +11,9 @@ export async function signIn(db: Database, session: NewSession, before: string |
         const ended = before ? await endSession(tx, before) : null;
         if (ended) {
             await recordSessionEnded(tx, { of: ended.userId, by: session.userId }, request);
+        }
+        if (before) {
+            await endEmergencySession(tx, before);
         }
         const value = await openSession(tx, session, request);
         const actor = { userId: session.userId };
@@ -49,6 +53,7 @@ async function userOf(db: Database, email: string): Promise<IdentityEvent['targe
 
 export async function signOut(db: Database, value: string, { client, now }: RequestContext): Promise<void> {
     await db.transaction(async tx => {
+        await endEmergencySession(tx, value);
         const actor = await endSession(tx, value);
         if (actor) {
             await recordIdentityEvent(tx, { action: 'sign-out', actor, client, at: now });

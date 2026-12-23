@@ -11,6 +11,7 @@ import { noneOnLocalServer } from '../middlewares/local-server';
 import { passwordSignIn } from '../middlewares/password-sign-in';
 import { dropSessionCookie, readSessionCookie, writeSessionCookie } from '../middlewares/session-auth';
 import { jsonBody } from './request-input';
+import { emergencyRoutes } from './emergency.routes';
 import { linksRoutes } from './links.routes';
 import { oidcRoutes, type OidcRoutesOptions } from './oidc.routes';
 import { setupRoutes } from './setup.routes';
@@ -29,6 +30,7 @@ export function authRoutes(db: Database, { local, editorUrl, adapters, ...sessio
         .use('*', noneOnLocalServer(local, 'sign-in'))
         .route('/setup', setupRoutes(db, sessions))
         .route('/', linksRoutes(db, sessions))
+        .route('/emergency', emergencyRoutes(db, { ...sessions, adapters }))
         .route('/oidc', oidcRoutes(db, { ...sessions, editorUrl, adapters }))
         .get('/methods', c => c.json({ password: methods.password, providers: methods.providers.map(({ id, name }) => ({ id, name })) }))
         .post('/password', passwordSignIn(methods), async c => {

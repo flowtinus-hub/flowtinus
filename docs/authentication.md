@@ -100,7 +100,38 @@ neither the name nor the email.
 
 Changing a `name` changes nothing else. When a method is taken out, its sessions end the next time the server starts; its
 passwords and links are kept, and work again if it returns. Before turning the password off, make sure a server admin can
-sign in through a provider: an access recovery link, made for oneself too, links one.
+sign in through a provider: an access recovery link, made for oneself too, links one. If none can any more, there is the
+emergency recovery.
+
+## Emergency recovery
+
+For when no server admin can sign in: they left, lost their password, or the provider that knew them was taken out. It
+starts on the server itself, where a command makes a link for one user:
+
+```sh
+bun run emergency-recovery ana@example.com                                                       # reads flowtinus.server/.env
+docker compose exec server bun flowtinus.server/api/emergency-recovery-cli.ts ana@example.com    # the server in Docker
+```
+
+- It takes the current email of someone who has signed in before, active or deactivated. An invited user has only their
+  invitation: recover someone else, who then invites them again. A server that never had a server admin has the setup code
+  instead, and a local server has neither.
+- The link is printed by the command and kept or logged nowhere. It is valid for 15 minutes and works once; reading its page
+  does not use it up. The server has one at a time: a new one voids the one before, and ends the session that one opened.
+- The command makes the link even when a server admin has a way to sign in, and says so: the server cannot tell whether they
+  still know their password.
+
+The link opens an **emergency session**, in place of the session the browser had. It ends 1 hour after it was opened, however
+much it is used, and also when someone signs in or out in that browser. Opening it changes nothing of the user; inside it
+there are two actions, each confirmed:
+
+- **Recover access**: sets a password, where the server has passwords, or links an identity through a provider. A
+  deactivated user is active again, and every session the user had ends. It never turns the password on: on a server with
+  OIDC only, it links an identity.
+- **Make a server admin**: that same user, once active.
+
+Everything else is refused to it, whatever it did before: workspaces, access tokens, the MCP, the users and the audit. To go
+on, sign in. The link, its use and each action are in `/admin/audit`.
 
 ## On your machine
 

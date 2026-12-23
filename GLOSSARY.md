@@ -276,6 +276,14 @@ _Avoid_: Password reset (a server may have no passwords)
 What someone with access to the server itself starts when no server admin can sign in: a short, restricted session that can only recover a user's access or name a server admin.
 _Avoid_: Break-glass, root login, access recovery (a server admin does that one)
 
+**Emergency link**:
+The one-time link a command on the server itself makes for one user, and that opens an emergency session. A server has one at a time.
+_Avoid_: Recovery link (a server admin makes that one), setup code
+
+**Emergency session**:
+What an emergency link opens in one browser, for an hour at most: it recovers that user's access and makes them a server admin, each when asked, and reaches nothing else. It is not a session of the user, and never becomes one.
+_Avoid_: Admin session, temporary session, session (alone)
+
 **Server admin**:
 A user who manages the server's users and creates its workspaces. It gives no access to a workspace's content: for that they add themselves to the workspace as an admin, which is recorded.
 _Avoid_: Superuser, root, environment admin, admin (alone, it is a workspace's)

@@ -29,6 +29,8 @@ export const IDENTITY_ACTIONS = [
     'identity-linked',
     'identity-unlinked',
     'user-provisioned',
+    'emergency-recovery-created',
+    'emergency-recovery-used',
 ] as const;
 
 export type IdentityAction = (typeof IDENTITY_ACTIONS)[number];

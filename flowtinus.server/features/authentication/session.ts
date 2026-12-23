@@ -4,10 +4,9 @@ import { methodIds, type SignInMethods } from '#shared/config/sign-in-methods';
 import type { Database } from '#shared/database/database';
 import type { RequestContext } from '#shared/use-cases/use-case-context';
 import type { Identity } from './identity';
+import { hashOfSecret, newSecretValue } from './secret-value';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-const hashOf = (value: string) => new Bun.CryptoHasher('sha256').update(value).digest('hex');
 
 const daysBefore = (now: Date, days: number) => new Date(now.getTime() - days * DAY_MS);
 const oldestAlive = (limits: SessionLimits, now: Date) => [daysBefore(now, limits.idleDays), daysBefore(now, limits.maxDays)];
@@ -28,11 +27,19 @@ export async function openSession(
     { userId, method, authenticatedAt }: NewSession,
     { client, now }: RequestContext,
 ): Promise<string> {
-    const value = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
+    const value = newSecretValue();
     await db.query(
         `INSERT INTO sessions (id, user_id, token_hash, method, authenticated_at, created_at, last_used_at, user_agent)
          VALUES ($1, $2, $3, $4, $5, $6, $6, $7)`,
-        [crypto.randomUUID(), userId, hashOf(value), method, authenticatedAt ? notAfter(now, authenticatedAt) : null, now, client.browser],
+        [
+            crypto.randomUUID(),
+            userId,
+            hashOfSecret(value),
+            method,
+            authenticatedAt ? notAfter(now, authenticatedAt) : null,
+            now,
+            client.browser,
+        ],
     );
     return value;
 }
@@ -41,7 +48,7 @@ export async function findSession(db: Database, value: string, { limits, now, me
     const [row] = await db.query<{ id: string; user_id: string; method: string; authenticated_at: Date | null }>(
         `SELECT s.id, s.user_id, s.method, s.authenticated_at FROM sessions s JOIN users u ON u.id = s.user_id AND u.status = 'active'
           WHERE s.token_hash = $1 AND s.last_used_at > $2 AND s.created_at > $3`,
-        [hashOf(value), ...oldestAlive(limits, now())],
+        [hashOfSecret(value), ...oldestAlive(limits, now())],
     );
     // a process with the configuration from before may still open one of a method taken out
     if (!row || !methodIds(methods).includes(row.method)) {
@@ -141,7 +148,9 @@ export const recordSessionEnded = (db: Database, { of, by }: { of: string; by: s
     recordIdentityEvent(db, { action: 'session-ended', actor: { userId: by }, target: { type: 'user', id: of }, client, at: now });
 
 export async function endSession(db: Database, value: string): Promise<Identity | null> {
-    const [row] = await db.query<{ user_id: string }>('DELETE FROM sessions WHERE token_hash = $1 RETURNING user_id', [hashOf(value)]);
+    const [row] = await db.query<{ user_id: string }>('DELETE FROM sessions WHERE token_hash = $1 RETURNING user_id', [
+        hashOfSecret(value),
+    ]);
     return row ? { userId: row.user_id } : null;
 }
 

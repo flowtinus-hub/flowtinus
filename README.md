@@ -55,6 +55,20 @@ docker compose exec server bun flowtinus.server/api/setup-code-cli.ts   # the se
 
 The code is valid for 1 hour and works once; a new one voids it. No code is made once the server has had a server admin.
 
+## When no server admin can sign in
+
+Whoever has access to the server itself makes a one-time link, with the email of a user who has signed in before:
+
+```sh
+bun run emergency-recovery ana@example.com                                                       # reads flowtinus.server/.env
+docker compose exec server bun flowtinus.server/api/emergency-recovery-cli.ts ana@example.com    # the server in Docker
+```
+
+Only the command shows the link, which is valid for 15 minutes and works once. It opens a session of 1 hour that can
+recover that user's access and make them a server admin, and nothing else:
+[docs/authentication.md](docs/authentication.md#emergency-recovery). When no server admin has a way to sign in, the server
+starts all the same, and its log points to this command.
+
 ## Sign-in methods
 
 People sign in with an email and a password, through any number of OIDC identity providers, or both, as the server is

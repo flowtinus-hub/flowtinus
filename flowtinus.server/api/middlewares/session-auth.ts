@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { createMiddleware } from 'hono/factory';
+import { EMERGENCY_SESSION_MINUTES } from '#features/authentication/emergency-session';
 import { contextOf, type Identity } from '#features/authentication/identity';
 import { findSession, type SessionIdentity } from '#features/authentication/session';
 import { isLocalServer } from '#features/git/local-server';
@@ -16,6 +17,10 @@ export const readSessionCookie = (c: Context) => getCookie(c, COOKIE, 'host');
 
 export const writeSessionCookie = (c: Context, value: string, limits: SessionLimits) =>
     setCookie(c, COOKIE, value, { ...ATTRIBUTES, maxAge: limits.maxDays * 24 * 60 * 60 });
+
+/** in the place of a session's: a browser has one or the other */
+export const writeEmergencyCookie = (c: Context, value: string) =>
+    setCookie(c, COOKIE, value, { ...ATTRIBUTES, maxAge: EMERGENCY_SESSION_MINUTES * 60 });
 
 export const dropSessionCookie = (c: Context) => deleteCookie(c, COOKIE, ATTRIBUTES);
 
