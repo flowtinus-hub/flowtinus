@@ -313,6 +313,21 @@ describe('sign in with an email and a password', () => {
             }
         });
 
+        test('no other header says an address, not even through a trusted proxy', async () => {
+            const behind = make({ trustedProxies: ['10.0.0.2'] });
+            const attempt = (i: number, password: string, email: string) =>
+                postSignIn(
+                    behind,
+                    { email, password },
+                    { origin: EDITOR, 'x-real-ip': `198.51.100.${i}`, forwarded: `for=198.51.100.${i}`, 'x-client-ip': `198.51.100.${i}` },
+                    '10.0.0.2',
+                );
+            for (let i = 0; i < 30; i++) {
+                await attempt(i, 'not the password', `r${i}@example.com`);
+            }
+            expect((await attempt(200, PASSWORD, 'ana@example.com')).status).toBe(429);
+        });
+
         test('a forwarded address counts only when a trusted proxy says it', async () => {
             const behind = make({ trustedProxies: ['10.0.0.0/8'] });
             const from = (ip: string, forwarded: string) => signIn('ana@example.com', PASSWORD, { ip, forwarded }, behind);

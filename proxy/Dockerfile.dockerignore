@@ -1,0 +1,15 @@
+**/node_modules
+**/.env
+**/.env.*
+**/dist
+**/*.tsbuildinfo
+**/tests
+.git
+flowtinus.server/*
+!flowtinus.server/package.json
+flowtinus.cli/*
+!flowtinus.cli/package.json
+flowtinus.perf/*
+!flowtinus.perf/package.json
+flowtinus.vscode/*
+!flowtinus.vscode/package.json

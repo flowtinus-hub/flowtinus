@@ -43,6 +43,17 @@ docker compose --profile server up -d --build         # after code changes: rebu
 bun run editor                                        # the editor, :5180
 ```
 
+## Run everything behind HTTPS
+
+The whole product in Docker, with a build of the editor in place of Vite, the Keycloak of development and an HTTPS proxy:
+
+```sh
+docker compose --env-file proxy/.env.example --profile server --profile auth --profile proxy up -d --build
+```
+
+Open https://localhost:8443. The certificate is of the proxy's own authority, so the browser warns:
+[docs/authentication.md](docs/authentication.md#the-reference-proxy) says what the proxy does and how to trust it.
+
 ## The first server admin
 
 A server without `SEED_DEV` starts with nobody in it. Make a setup code on the server, then open `/setup` in the editor
@@ -72,8 +83,8 @@ starts all the same, and its log points to this command.
 ## Sign-in methods
 
 People sign in with an email and a password, through any number of OIDC identity providers, or both, as the server is
-configured: [docs/authentication.md](docs/authentication.md) has the settings, what a provider needs, and how to run each
-of them on your machine with the Keycloak of the Compose profile `auth`. Each user links and unlinks their identities at
+configured: [docs/authentication.md](docs/authentication.md) has the settings, what a provider needs, and a complete
+example of each kind of server to run on your machine. Each user links and unlinks their identities at
 `/profile`; a provider may also be allowed to link by email, or to make a user for someone new.
 
 ## Users

@@ -4,7 +4,7 @@ import { userName } from '#features/users/user-name';
 import type { OidcProvider } from '#shared/config/sign-in-methods';
 import type { Database } from '#shared/database/database';
 import type { RequestContext } from '#shared/use-cases/use-case-context';
-import { linkIdentity, provenEmail } from './external-identities';
+import { linkIdentity, provenEmail, userLinkedTo } from './external-identities';
 import { SignInRefused } from './identity';
 import type { OidcProof } from './oidc';
 
@@ -28,6 +28,10 @@ export async function userOfNewIdentity(tx: Database, proof: OidcProof, provider
         if (owner.status !== 'active') {
             return refuse(`email-${owner.status}`);
         }
+        // another first sign-in of this identity ended meanwhile
+        if ((await userLinkedTo(tx, proof.who)) === owner.userId) {
+            return owner.userId;
+        }
         if (!owner.current || !provider.linkByEmail) {
             return refuse('email-of-user');
         }
@@ -45,24 +49,21 @@ export async function userOfNewIdentity(tx: Database, proof: OidcProof, provider
     return provision(tx, proof, email, provider.id, request);
 }
 
-/** locked, and so as read here until the transaction ends. The email an invitation expects from this provider is the invited user's too */
+/**
+ * Locked, and so as read here until the transaction ends. The email an invitation expects from this provider is the
+ * invited user's too. One query: between two, a user made meanwhile would look like one who had the email before.
+ */
 async function ownerOf(tx: Database, email: string, method: string): Promise<Owner | null> {
-    const [current] = await tx.query<Owner>(
-        'SELECT id AS "userId", status, true AS current FROM users WHERE lower(email) = lower($1) FOR SHARE',
-        [email],
-    );
-    if (current) {
-        return current;
-    }
-    const [other] = await tx.query<Owner>(
-        `SELECT u.id AS "userId", u.status, false AS current FROM users u
-          WHERE EXISTS (SELECT 1 FROM user_emails e WHERE e.user_id = u.id AND lower(e.email) = lower($1))
+    const [owner] = await tx.query<Owner>(
+        `SELECT u.id AS "userId", u.status, lower(u.email) = lower($1) AS current FROM users u
+          WHERE lower(u.email) = lower($1)
+             OR EXISTS (SELECT 1 FROM user_emails e WHERE e.user_id = u.id AND lower(e.email) = lower($1))
              OR EXISTS (SELECT 1 FROM user_links l WHERE l.user_id = u.id AND l.kind = 'invitation'
                            AND l.provider_method = $2 AND lower(l.provider_email) = lower($1))
-          LIMIT 1`,
+          ORDER BY current DESC LIMIT 1 FOR SHARE OF u`,
         [email, method],
     );
-    return other ?? null;
+    return owner ?? null;
 }
 
 const nameOf = (said: string | undefined, email: string): string =>

@@ -408,6 +408,40 @@ describe('the life of a user', () => {
         });
     });
 
+    test('a demotion and a removal from a workspace count from the next request, in the editor routes and in the MCP', async () => {
+        const [ana, bia] = [await active(), await active('Bia')];
+        const { handle, path } = await newWorkspace([
+            [ana.id, 'admin'],
+            [bia.id, 'admin'],
+        ]);
+        const { token } = (await call(bia.cookie, 'POST', '/tokens', { name: 'agent', scopes: ['flows:read', 'projects:write'] })).body;
+        const tool = async (name: string, args: Record<string, unknown>) => {
+            const answer = await app.request('/mcp', {
+                method: 'POST',
+                headers: {
+                    authorization: `Bearer ${token}`,
+                    'content-type': 'application/json',
+                    accept: 'application/json, text/event-stream',
+                },
+                body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+            });
+            const { result } = (await answer.json()) as { result: { isError?: boolean; content: { text: string }[] } };
+            return result.isError ? (JSON.parse(result.content[0]!.text).error.code as string) : 'ok';
+        };
+        const access = async () => [
+            await tool('list_projects', { workspace: handle }),
+            await tool('create_project', { workspace: handle, name: newEmail() }),
+            (await call(bia.cookie, 'GET', `${path}/projects`)).status,
+            (await call(bia.cookie, 'POST', `${path}/projects`, { name: newEmail() })).status,
+            (await call(bia.cookie, 'PATCH', path, { description: 'mine' })).status,
+        ];
+        expect(await access()).toEqual(['ok', 'ok', 200, 201, 200]);
+        await call(ana.cookie, 'PATCH', `${path}/members/${bia.id}`, { role: 'viewer' });
+        expect(await access()).toEqual(['ok', 'forbidden', 200, 403, 403]);
+        await call(ana.cookie, 'DELETE', `${path}/members/${bia.id}`);
+        expect(await access()).toEqual(['not-found', 'not-found', 403, 403, 403]);
+    });
+
     describe('a server admin in a workspace', () => {
         test('sees its name and members only, and has no say there until they enter it, on the record', async () => {
             const [ana, bia] = [await active(), await active('Bia')];
