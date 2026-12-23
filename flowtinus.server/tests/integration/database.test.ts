@@ -56,6 +56,8 @@ describe('database', () => {
                     'supervisors',
                     'test_runs',
                     'user_branches',
+                    'user_emails',
+                    'user_links',
                     'users',
                     'variables',
                 ].sort(),
@@ -123,6 +125,28 @@ describe('database', () => {
             expect(await migrate(db)).toEqual(['24_audit_and_setup.sql']);
             expect(await db.query('SELECT * FROM users ORDER BY id')).toEqual(users);
             expect(await isSetupOpen(db)).toBe(false);
+        } finally {
+            await db.close();
+        }
+    });
+
+    test('a database from before the life of its users keeps them, all active, with their emails and handles', async () => {
+        const db = await openDatabase('memory://');
+        try {
+            await db.query(
+                "INSERT INTO users (id, name, email, is_admin, created_at) VALUES ($1, 'Ana', 'Ana@example.com', true, '2020-01-01Z')",
+                [ANA],
+            );
+            await db.exec(`DROP TABLE user_emails, user_links; DROP FUNCTION users_email_kept CASCADE;
+                           ALTER TABLE users DROP COLUMN status, DROP COLUMN activated_at`);
+            await db.query("DELETE FROM schema_migrations WHERE name = '26_user_life.sql'");
+            const [before] = await db.query('SELECT * FROM users');
+
+            expect(await migrate(db)).toEqual(['26_user_life.sql']);
+            expect(await db.query('SELECT * FROM users')).toEqual([
+                { ...before, status: 'active', activated_at: new Date('2020-01-01T00:00:00Z') },
+            ]);
+            expect(await db.query('SELECT user_id, email FROM user_emails')).toEqual([{ user_id: ANA, email: 'Ana@example.com' }]);
         } finally {
             await db.close();
         }

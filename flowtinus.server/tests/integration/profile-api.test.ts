@@ -179,6 +179,7 @@ describe("the user's own profile", () => {
                 name: 'Ana Silva',
                 email: `${ana}@example.com`,
                 role: 'admin',
+                status: 'active',
                 createdAt: expect.any(String),
                 photoVersion,
             });

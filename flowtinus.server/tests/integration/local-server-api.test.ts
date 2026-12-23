@@ -246,6 +246,34 @@ describe('a local server: LOCAL reported, the git section read-only, and what be
             }
         });
 
+        test('has no users to manage, no workspaces to enter and no links', async () => {
+            const headers = { origin: 'http://localhost:5180', 'content-type': 'application/json' };
+            const user = `/admin/users/${SEEDED_ADMIN.id}`;
+            const body = JSON.stringify({ name: 'Ana', email: 'ana@example.com', token: 'any', password: 'correct horse battery' });
+            for (const [method, path] of [
+                ['GET', '/admin/users'],
+                ['POST', '/admin/users'],
+                ['POST', `${user}/invitation`],
+                ['DELETE', `${user}/invitation`],
+                ['PUT', `${user}/email`],
+                ['POST', `${user}/recovery`],
+                ['GET', `${user}/deactivation`],
+                ['POST', `${user}/deactivate`],
+                ['POST', `${user}/reactivate`],
+                ['PUT', `${user}/server-admin`],
+                ['GET', '/admin/workspaces'],
+                ['POST', `/admin/workspaces/${workspaceId}/enter`],
+                ['POST', '/auth/invitation/read'],
+                ['POST', '/auth/invitation'],
+                ['POST', '/auth/recovery/read'],
+                ['POST', '/auth/recovery'],
+            ] as const) {
+                const answer = await local.request(path, { method, headers, body: method === 'GET' ? undefined : body });
+                expect(answer.status, path).toBe(409);
+                expect(((await answer.json()) as any).error.message, path).toContain('This is a local server');
+            }
+        });
+
         test('comes by a local name, on any port', async () => {
             for (const host of ['localhost:5190', 'localhost:5180', 'LOCALHOST', '127.0.0.1:5190', '[::1]:5190', 'app.localhost']) {
                 expect((await me({ host })).status, host).toBe(200);

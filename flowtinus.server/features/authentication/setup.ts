@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { recordIdentityEvent } from '#features/audit/identity-events';
+import { UserEmail } from '#features/users/user';
 import type { Database } from '#shared/database/database';
 import { userName } from '#features/users/user-name';
 import type { RequestContext } from '#shared/use-cases/use-case-context';
@@ -47,7 +48,7 @@ export async function makeSetupCode(db: Database, now: Date): Promise<string | n
 export const SetupCommand = z.object({
     code: plainText().trim().min(1, 'Required').max(100, 'Too long'),
     name: userName(),
-    email: plainText().trim().min(1, 'Required').max(320, 'Too long').pipe(z.email('Not an email')),
+    email: UserEmail,
     password: plainText().min(1, 'Required'),
 });
 

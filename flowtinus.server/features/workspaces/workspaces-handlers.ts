@@ -6,10 +6,11 @@ import type { UseCaseHandler } from '#shared/use-cases/use-case-handler';
 import { requireRole } from '#shared/use-cases/require-role';
 import { fail, success, type UseCaseResult } from '#shared/use-cases/use-case-result';
 import { validate } from '#shared/use-cases/validate';
-import { and, asc, eq, getTableColumns, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, isNotNull, isNull, sql } from 'drizzle-orm';
 import { recordIdentityEvent } from '#features/audit/identity-events';
-import { isServerAdmin } from '#features/users/server-admin';
-import { users } from '#features/users/user';
+import { refuseLastWorkspaceAdmin } from '#features/users/last-admin';
+import { requireServerAdmin } from '#features/users/server-admin';
+import { users, type UserStatus } from '#features/users/user';
 import { userPhotos } from '#features/users/user-photo';
 import { membershipsOf, type Membership } from './memberships';
 import { workspaces, type Workspace } from './workspace';
@@ -186,8 +187,9 @@ export const CreateWorkspaceCommand = z.object({
 
 export class CreateWorkspaceHandler implements UseCaseHandler<{ id: string; handle: string }> {
     async handle(input: unknown, ctx: UseCaseContext): Promise<UseCaseResult<{ id: string; handle: string }>> {
-        if (!(await isServerAdmin(ctx.db, ctx.userId))) {
-            return fail('forbidden', 'Only a server admin can create workspaces.');
+        const denied = await requireServerAdmin(ctx.db, ctx.userId, 'create workspaces');
+        if (denied) {
+            return denied;
         }
 
         const parsed = validate(CreateWorkspaceCommand, input);
@@ -301,7 +303,15 @@ export class RestoreWorkspaceHandler implements UseCaseHandler<{ id: string }> {
     }
 }
 
-export type MemberView = { userId: string; name: string; email: string; role: WorkspaceRole; createdAt: Date; photoVersion: string | null };
+export type MemberView = {
+    userId: string;
+    name: string;
+    email: string;
+    role: WorkspaceRole;
+    status: UserStatus;
+    createdAt: Date;
+    photoVersion: string | null;
+};
 
 async function members(ctx: UseCaseContext): Promise<MemberView[]> {
     return ctx.db.orm
@@ -310,6 +320,7 @@ async function members(ctx: UseCaseContext): Promise<MemberView[]> {
             name: users.name,
             email: users.email,
             role: workspaceMembers.role,
+            status: users.status,
             createdAt: workspaceMembers.createdAt,
             photoVersion: userPhotos.version,
         })
@@ -343,11 +354,14 @@ export class AddMemberHandler implements UseCaseHandler<MemberView> {
         }
 
         const [user] = await ctx.db.orm
-            .select({ id: users.id })
+            .select({ id: users.id, status: users.status })
             .from(users)
             .where(sql`lower(${users.email}) = lower(${parsed.value.email})`);
         if (!user) {
             return fail('not-found', 'No user with this email.', { email: 'No user with this email' });
+        }
+        if (user.status === 'deactivated') {
+            return fail('conflict', 'This user is deactivated.', { email: 'This user is deactivated' });
         }
 
         const { workspaceId } = ctx;
@@ -371,19 +385,32 @@ export class AddMemberHandler implements UseCaseHandler<MemberView> {
     }
 }
 
-async function anotherAdmin(ctx: UseCaseContext, userId: string): Promise<boolean> {
-    const rows = await ctx.db.orm
-        .select({ userId: workspaceMembers.userId })
-        .from(workspaceMembers)
-        .where(
-            and(
-                eq(workspaceMembers.workspaceId, ctx.workspaceId),
-                eq(workspaceMembers.role, 'admin'),
-                ne(sql`${workspaceMembers.userId}::text`, userId),
-            ),
-        )
-        .limit(1);
-    return rows.length > 0;
+/** what the member had, once `change` is made; the last active admin stays one */
+async function changeMember(
+    ctx: UseCaseContext,
+    userId: string,
+    to: WorkspaceRole | undefined,
+    change: (tx: Database) => Promise<unknown>,
+): Promise<UseCaseResult<WorkspaceRole>> {
+    const { workspaceId } = ctx;
+    return ctx.db.transaction(async tx => {
+        const last = to === 'admin' ? null : await refuseLastWorkspaceAdmin(tx, workspaceId, userId);
+        const [member] = await tx.query<{ role: WorkspaceRole }>(
+            'SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2 FOR UPDATE',
+            [workspaceId, userId],
+        );
+        if (!member) {
+            return fail('not-found', 'Member not found.');
+        }
+        if (member.role === 'admin' && last) {
+            return last;
+        }
+        if (member.role !== to) {
+            await change(tx);
+            await recordRoleChange(tx, ctx, { workspaceId, userId, from: member.role, to });
+        }
+        return success(member.role);
+    });
 }
 
 export const UpdateMemberCommand = z.object({ userId: z.uuid('Invalid'), role: Role });
@@ -401,22 +428,11 @@ export class UpdateMemberHandler implements UseCaseHandler<MemberView> {
         }
 
         const { userId, role } = parsed.value;
-        if (role !== 'admin' && !(await anotherAdmin(ctx, userId))) {
-            return fail('conflict', 'A workspace needs at least one admin.');
-        }
-
-        const { workspaceId } = ctx;
-        const member = and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId));
-        const before = await ctx.db.transaction(async tx => {
-            const [current] = await tx.orm.select({ role: workspaceMembers.role }).from(workspaceMembers).where(member).for('update');
-            if (current && current.role !== role) {
-                await tx.orm.update(workspaceMembers).set({ role }).where(member);
-                await recordRoleChange(tx, ctx, { workspaceId, userId, from: current.role, to: role });
-            }
-            return current;
-        });
-        if (!before) {
-            return fail('not-found', 'Member not found.');
+        const changed = await changeMember(ctx, userId, role, tx =>
+            tx.query('UPDATE workspace_members SET role = $3 WHERE workspace_id = $1 AND user_id = $2', [ctx.workspaceId, userId, role]),
+        );
+        if (!changed.ok) {
+            return changed;
         }
 
         return success((await members(ctx)).find(m => m.userId === userId)!);
@@ -438,21 +454,9 @@ export class RemoveMemberHandler implements UseCaseHandler<{ userId: string }> {
         }
 
         const { userId } = parsed.value;
-        if (!(await anotherAdmin(ctx, userId))) {
-            return fail('conflict', 'A workspace needs at least one admin.');
-        }
-
-        const { workspaceId } = ctx;
-        const removed = await ctx.db.transaction(async tx => {
-            const [row] = await tx.orm
-                .delete(workspaceMembers)
-                .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)))
-                .returning({ role: workspaceMembers.role });
-            if (row) {
-                await recordRoleChange(tx, ctx, { workspaceId, userId, from: row.role });
-            }
-            return row;
-        });
-        return removed ? success({ userId }) : fail('not-found', 'Member not found.');
+        const removed = await changeMember(ctx, userId, undefined, tx =>
+            tx.query('DELETE FROM workspace_members WHERE workspace_id = $1 AND user_id = $2', [ctx.workspaceId, userId]),
+        );
+        return removed.ok ? success({ userId }) : removed;
     }
 }

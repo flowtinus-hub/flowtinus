@@ -11,6 +11,7 @@ import type { AppEnv } from '../app-env';
 import { noneOnLocalServer } from '../middlewares/local-server';
 import { dropSessionCookie, readSessionCookie, writeSessionCookie } from '../middlewares/session-auth';
 import { jsonBody } from './request-input';
+import { linksRoutes } from './links.routes';
 import { setupRoutes } from './setup.routes';
 import { tooManyAttempts } from './too-many-attempts';
 
@@ -25,6 +26,7 @@ export function authRoutes(db: Database, { limits, now, local }: AuthRoutesOptio
     return new Hono<AppEnv>()
         .use('*', noneOnLocalServer(local, 'sign-in'))
         .route('/setup', setupRoutes(db, { limits, now }))
+        .route('/', linksRoutes(db, { limits, now }))
         .post('/password', async c => {
             const parsed = validate(Credentials, await jsonBody(c));
             if (!parsed.ok) {

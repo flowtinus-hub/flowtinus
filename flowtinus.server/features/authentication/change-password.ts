@@ -13,7 +13,7 @@ export async function changePassword(
     request: RequestContext,
 ): Promise<UseCaseResult<{ userId: string }> | null> {
     return db.transaction(async tx => {
-        await tx.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
+        await tx.query('SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE', [userId]);
         if ((await tx.query('SELECT 1 FROM sessions WHERE id = $1', [sessionId])).length === 0) {
             return null;
         }

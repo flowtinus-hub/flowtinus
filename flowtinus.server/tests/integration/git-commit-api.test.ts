@@ -227,6 +227,14 @@ describe("with git on, a deploy is a Commit to the environment's branch", () => 
         expect((await call('POST', '/git/reconcile')).body.outcome).toBe('applied');
         view = (await call('GET', `/flows/${orders}/deployments`)).body;
         expect(view.history[0]).toMatchObject({ action: 'deploy', toNumber: 3, commit: back, by: known, byName: 'Known Someone' });
+
+        await db.query("UPDATE users SET email = 'someone.new@example.com' WHERE id = $1", [known]);
+        const labelled = files[path]!.replace('    type: start\n', '    type: start\n    label: Earlier email\n');
+        commitFiles(repo, 'dev', { ...files, [path]: labelled }, 'From a laptop still on the earlier email');
+        expect((await call('POST', '/git/reconcile')).body.outcome).toBe('applied');
+        view = (await call('GET', `/flows/${orders}/deployments`)).body;
+        expect(view.history[0]).toMatchObject({ toNumber: 4, by: known, byName: 'Known Someone' });
+        await db.query('DELETE FROM user_emails WHERE user_id = $1', [known]);
         await db.query('DELETE FROM users WHERE id = $1', [known]);
     });
 

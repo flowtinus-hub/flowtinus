@@ -9,7 +9,18 @@ export const signInPath = (next?: string) => (next && next !== '/' ? `${SIGN_IN_
 
 export const SETUP_PATH = '/setup';
 
+export const INVITE_PATH = '/invite';
+
+export const RECOVER_PATH = '/recover';
+
+/** a one-time link to send: its token goes after the #, which a browser sends to no server */
+export const oneTimeLink = (path: string, token: string) => `${window.location.origin}${path}#${token}`;
+
 export const AUDIT_PATH = '/admin/audit';
+
+export const USERS_PATH = '/admin/users';
+
+export const SERVER_WORKSPACES_PATH = '/admin/workspaces';
 
 /** the user's workspaces (cards) */
 export const WORKSPACES_PATH = '/workspaces';
