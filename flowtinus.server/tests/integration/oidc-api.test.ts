@@ -33,6 +33,8 @@ describe('signing in through an identity provider', () => {
         issuer: fake.issuer,
         ...CLIENT,
         trustEmailWhenUnverifiedClaimMissing: false,
+        linkByEmail: false,
+        provision: false,
         ...more,
     });
     const configure = (signIn: Partial<SignInMethods> = {}) => {
@@ -474,6 +476,7 @@ describe('signing in through an identity provider', () => {
     describe('access recovery', () => {
         test('links an identity, ends every session and opens none', async () => {
             const { id, email, from: old } = await linked();
+            clock += 1000;
             const { token } = (await root.post(`/admin/users/${id}/recovery`)).body.link;
             const from = browser();
             const claims = { sub: newPerson().sub, email: undefined };
@@ -484,9 +487,9 @@ describe('signing in through an identity provider', () => {
             expect(await me(from)).toMatchObject({ id });
             expect((await from.get('/auth/own-methods')).body).toEqual({
                 password: false,
-                providers: [
-                    { id: 'company', name: 'COMPANY' },
-                    { id: 'partner', name: 'PARTNER' },
+                identities: [
+                    { id: expect.any(String), method: 'company', name: 'COMPANY', linkedAt: expect.any(String) },
+                    { id: expect.any(String), method: 'partner', name: 'PARTNER', linkedAt: expect.any(String) },
                 ],
             });
             const actions = (await eventsOf(email)).map(e => e.action);

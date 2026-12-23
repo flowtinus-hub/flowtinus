@@ -13,6 +13,8 @@ export const INVITE_PATH = '/invite';
 
 export const RECOVER_PATH = '/recover';
 
+export const PROVIDER_RETURN_PATH = '/provider-return';
+
 /** a one-time link to send: its token goes after the #, which a browser sends to no server */
 export const oneTimeLink = (path: string, token: string) => `${window.location.origin}${path}#${token}`;
 

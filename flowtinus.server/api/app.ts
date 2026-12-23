@@ -13,6 +13,7 @@ import { adminRoutes } from './routes/admin.routes';
 import { authRoutes } from './routes/auth.routes';
 import { profileRoutes } from './routes/profile.routes';
 import { sessionRoutes } from './routes/session.routes';
+import { oidcAdapters } from '#features/authentication/oidc';
 import { SESSION_LIMITS, type SessionConfig, type SessionLimits } from '#shared/config/session-limits';
 import { PASSWORD_ONLY, type SignInMethods } from '#shared/config/sign-in-methods';
 import { proxyList } from '#shared/config/trusted-proxies';
@@ -112,10 +113,11 @@ export function createApp(db: Database, environment: string, keyring?: Keyring, 
         app.use('*', ownOriginOnWrites(mcp.editorUrl));
     }
     const sessions: SessionConfig = { limits: session, now, methods: signIn };
-    app.route('/auth', authRoutes(db, { ...sessions, local, editorUrl: mcp.editorUrl, logger }));
+    const adapters = oidcAdapters(signIn.providers, mcp.editorUrl, logger);
+    app.route('/auth', authRoutes(db, { ...sessions, local, editorUrl: mcp.editorUrl, adapters }));
     app.use('*', sessionAuth({ db, keyring, git: gitConfig }, sessions));
     const recent = recentAuthentication(now, local);
-    app.route('/auth', sessionRoutes({ ...sessions, recent }));
+    app.route('/auth', sessionRoutes({ ...sessions, recent, adapters }));
     app.get('/me', async c => toHttpResult(c, await new GetMeHandler().handle({}, c.get('useCase'))));
     app.get('/workspaces', async c => toHttpResult(c, await new ListWorkspacesHandler().handle(c.req.query(), c.get('useCase'))));
     app.post('/workspaces', async c =>

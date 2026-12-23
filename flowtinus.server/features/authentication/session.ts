@@ -12,6 +12,14 @@ const hashOf = (value: string) => new Bun.CryptoHasher('sha256').update(value).d
 const daysBefore = (now: Date, days: number) => new Date(now.getTime() - days * DAY_MS);
 const oldestAlive = (limits: SessionLimits, now: Date) => [daysBefore(now, limits.idleDays), daysBefore(now, limits.maxDays)];
 
+const RECENT_MS = 10 * 60_000;
+
+export const isRecent = (authenticatedAt: Date | null | undefined, now: Date) =>
+    Boolean(authenticatedAt) && now.getTime() - authenticatedAt!.getTime() <= RECENT_MS;
+
+/** a provider's clock may be ahead: a session is never authenticated in the future, where it would stay recent for longer */
+const notAfter = (now: Date, at: Date) => new Date(Math.min(at.getTime(), now.getTime()));
+
 export type NewSession = Identity & { method: string; authenticatedAt?: Date };
 export type SessionIdentity = Identity & { sessionId: string; authenticatedAt: Date | null };
 
@@ -24,7 +32,7 @@ export async function openSession(
     await db.query(
         `INSERT INTO sessions (id, user_id, token_hash, method, authenticated_at, created_at, last_used_at, user_agent)
          VALUES ($1, $2, $3, $4, $5, $6, $6, $7)`,
-        [crypto.randomUUID(), userId, hashOf(value), method, authenticatedAt ?? null, now, client.browser],
+        [crypto.randomUUID(), userId, hashOf(value), method, authenticatedAt ? notAfter(now, authenticatedAt) : null, now, client.browser],
     );
     return value;
 }
@@ -47,10 +55,11 @@ export async function renewSession(db: Database, sessionId: string, now: Date): 
 }
 
 /** false: the session ended while the person was proving who they are */
-export async function markAuthenticated(db: Database, sessionId: string, authenticatedAt: Date): Promise<boolean> {
-    const rows = await db.query('UPDATE sessions SET authenticated_at = $2, last_used_at = $2 WHERE id = $1 RETURNING id', [
+export async function markAuthenticated(db: Database, sessionId: string, authenticatedAt: Date, now: Date): Promise<boolean> {
+    const rows = await db.query('UPDATE sessions SET authenticated_at = $2, last_used_at = $3 WHERE id = $1 RETURNING id', [
         sessionId,
-        authenticatedAt,
+        notAfter(now, authenticatedAt),
+        now,
     ]);
     return rows.length > 0;
 }
@@ -89,16 +98,18 @@ export async function listSessions(
 export async function endSessions(
     db: Database,
     userId: string,
-    which: { only: string } | { except: string } | 'all',
+    which: { only: string } | { except: string; methods?: string[] } | 'all',
     request: RequestContext,
     by = userId,
 ): Promise<number> {
     const others = which === 'all' || 'except' in which;
     const id = which === 'all' ? null : 'only' in which ? which.only : which.except;
+    const methods = which !== 'all' && 'except' in which ? which.methods?.join(',') : undefined;
     return db.transaction(async tx => {
         const ended = await tx.query(
-            `DELETE FROM sessions WHERE user_id = $1 AND ${others ? 'id IS DISTINCT FROM' : 'id ='} $2::uuid RETURNING id`,
-            [userId, id],
+            `DELETE FROM sessions WHERE user_id = $1 AND ${others ? 'id IS DISTINCT FROM' : 'id ='} $2::uuid
+                AND ($3::text IS NULL OR method = ANY(string_to_array($3, ','))) RETURNING id`,
+            [userId, id, methods ?? null],
         );
         for (const _ of ended) {
             await recordSessionEnded(tx, { of: userId, by }, request);

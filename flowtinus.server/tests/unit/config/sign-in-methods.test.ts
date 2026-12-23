@@ -26,8 +26,14 @@ describe('the sign-in methods', () => {
             issuer: 'http://localhost:8181/realms/x',
             clientId: 'public',
             trustEmailWhenUnverifiedClaimMissing: true,
+            linkByEmail: true,
+            provision: true,
+            provisionDomains: ['Example.com', 'sub.example.org'],
         };
-        const both = [{ ...COMPANY, trustEmailWhenUnverifiedClaimMissing: false }, partner];
+        const both = [
+            { ...COMPANY, trustEmailWhenUnverifiedClaimMissing: false, linkByEmail: false, provision: false },
+            { ...partner, provisionDomains: ['example.com', 'sub.example.org'] },
+        ];
         expect(read(providers(COMPANY, partner))).toEqual({ password: true, providers: both });
         expect(read({ PASSWORD_SIGN_IN: 'false', ...providers(COMPANY, partner) })).toEqual({ password: false, providers: both });
     });
@@ -57,6 +63,12 @@ describe('the sign-in methods', () => {
             [{ ...COMPANY, trustEmailWhenUnverifiedClaimMissing: 'yes' }],
             'trustEmailWhenUnverifiedClaimMissing must be true or false',
         ],
+        ['a link by email that is no boolean', [{ ...COMPANY, linkByEmail: 1 }], 'provider 1: linkByEmail must be true or false'],
+        ['domains without provisioning', [{ ...COMPANY, provisionDomains: ['a.com'] }], 'provisionDomains needs "provision": true'],
+        ['no domain', [{ ...COMPANY, provision: true, provisionDomains: [] }], 'provisionDomains must have a domain'],
+        ['one domain, not a list', [{ ...COMPANY, provision: true, provisionDomains: 'a.com' }], 'provisionDomains must be a list'],
+        ['any subdomain', [{ ...COMPANY, provision: true, provisionDomains: ['*.a.com'] }], 'provisionDomains 0 must be a domain'],
+        ['an email for a domain', [{ ...COMPANY, provision: true, provisionDomains: ['@a.com'] }], 'provisionDomains 0 must be a domain'],
         ['a field nobody knows', [{ ...COMPANY, secret: 'hunter2-hunter2' }], 'provider 1: has an unknown field: secret'],
     ])('with %s are refused, saying where and never the secret', (_, value, message) => {
         let error = '';

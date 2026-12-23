@@ -42,11 +42,17 @@ export type SignInRefusal =
     | 'link-void'
     | 'code-void'
     | 'email-taken'
-    | 'setup-over';
+    | 'setup-over'
+    | 'session-changed'
+    | 'not-recent'
+    | 'another-identity'
+    | 'authentication-time-missing'
+    | 'authentication-not-new';
 
 export class SignInRefused extends Error {
     constructor(
         readonly reason: SignInRefusal,
+        /** `details.refused` tells the audit more than the person is told */
         readonly about: { userId?: string; details?: Record<string, string> } = {},
     ) {
         super(`Sign-in refused: ${reason}`);

@@ -59,7 +59,8 @@ The code is valid for 1 hour and works once; a new one voids it. No code is made
 
 People sign in with an email and a password, through any number of OIDC identity providers, or both, as the server is
 configured: [docs/authentication.md](docs/authentication.md) has the settings, what a provider needs, and how to run each
-of them on your machine with the Keycloak of the Compose profile `auth`.
+of them on your machine with the Keycloak of the Compose profile `auth`. Each user links and unlinks their identities at
+`/profile`; a provider may also be allowed to link by email, or to make a user for someone new.
 
 ## Users
 

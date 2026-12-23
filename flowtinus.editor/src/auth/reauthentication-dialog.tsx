@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
+import { ProviderWindowButtons } from '@/components/provider-window-buttons';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { getOwnMethods, type SignInProvider } from '@/data/sessions/sign-in-methods';
+import { getOwnMethods, startFromSession } from '@/data/sessions/sign-in-methods';
 import { useResource } from '@/data/use-resource';
 import { api } from '@/lib/api';
 import { answerIdentity, useIdentityAsked } from './reauthentication';
@@ -19,30 +20,53 @@ export function ReauthenticationDialog({ email }: { email: string }) {
 }
 
 function Reauthentication({ email }: { email: string }) {
-    const { state } = useResource('own-methods', getOwnMethods);
-    if (state.status === 'ready' && !state.value.password) {
-        return <SignInAgain providers={state.value.providers} />;
+    const { state, reload } = useResource('own-methods', getOwnMethods);
+    if (state.status !== 'ready') {
+        return (
+            <div className="grid gap-4">
+                <DialogHeader>
+                    <DialogTitle>Confirm it is you</DialogTitle>
+                    <DialogDescription>{state.status === 'error' ? state.error.message : 'Loading...'}</DialogDescription>
+                </DialogHeader>
+                {state.status === 'error' && (
+                    <Button type="button" variant="outline" onClick={() => void reload()}>
+                        Try again
+                    </Button>
+                )}
+            </div>
+        );
     }
-    return state.status === 'loading' ? <DialogTitle>Confirm it is you</DialogTitle> : <ReauthenticationForm email={email} />;
-}
 
-function SignInAgain({ providers }: { providers: SignInProvider[] }) {
-    const names = providers.map(({ name }) => name).join(' or ');
+    const { password, identities } = state.value;
+    const providers = [...new Map(identities.map(({ method, name }) => [method, { id: method, name }])).values()];
+    const start = async (provider: string, next?: string) => {
+        const started = await startFromSession('reauthenticate', provider, next);
+        if (currentSession().status !== 'active') {
+            answerIdentity(false);
+        }
+        return started;
+    };
     return (
         <div className="grid gap-4">
             <DialogHeader>
-                <DialogTitle>Sign in again to go on</DialogTitle>
+                <DialogTitle>Confirm it is you</DialogTitle>
                 <DialogDescription>
-                    This is only for someone who authenticated in the last 10 minutes. Sign out of Flowtinus and of{' '}
-                    {names || 'your provider'}, sign in again and come back here. If it is still refused, the provider does not say when you
-                    authenticated.
+                    {password ? `Enter the password of ${email} to go on.` : `Sign in again as ${email} to go on.`}
                 </DialogDescription>
             </DialogHeader>
-            <DialogFooter>
-                <Button type="button" onClick={() => answerIdentity(false)}>
-                    Close
+            {password && <ReauthenticationForm email={email} />}
+            <ProviderWindowButtons
+                purpose="reauthentication"
+                providers={providers}
+                start={start}
+                divided={password}
+                onDone={() => answerIdentity(true)}
+            />
+            {!password && (
+                <Button type="button" variant="ghost" onClick={() => answerIdentity(false)}>
+                    Cancel
                 </Button>
-            </DialogFooter>
+            )}
         </div>
     );
 }
@@ -70,10 +94,6 @@ function ReauthenticationForm({ email }: { email: string }) {
 
     return (
         <form className="grid gap-4" onSubmit={event => void submit(event)}>
-            <DialogHeader>
-                <DialogTitle>Confirm it is you</DialogTitle>
-                <DialogDescription>Enter the password of {email} to go on.</DialogDescription>
-            </DialogHeader>
             <input type="email" autoComplete="username" value={email} readOnly hidden />
             <div className="grid gap-2">
                 <Label htmlFor="reauthentication-password">Password</Label>
@@ -92,14 +112,14 @@ function ReauthenticationForm({ email }: { email: string }) {
                     {failure}
                 </p>
             )}
-            <DialogFooter>
+            <div className="flex justify-end gap-2">
                 <Button type="button" variant="outline" onClick={() => answerIdentity(false)}>
                     Cancel
                 </Button>
                 <Button type="submit" disabled={busy}>
                     {busy ? 'Checking...' : 'Continue'}
                 </Button>
-            </DialogFooter>
+            </div>
         </form>
     );
 }

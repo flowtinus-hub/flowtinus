@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
+import { pageAfter, type IsPage } from '@/app/page-after';
 import { SETUP_PATH } from '@/app/paths';
 import { ProviderButtons } from '@/components/provider-buttons';
 import { Refusal } from '@/components/refusal';
@@ -14,17 +15,7 @@ import { PublicPage } from '@/layout/public-page';
 import { RetryPage } from '@/layout/retry-page';
 import { api } from '@/lib/api';
 
-/** the address a sign-in goes on to: whoever wrote the link may have put anything there */
-function pageAfter(next: string | null, isPage: (pathname: string) => boolean): URL {
-    const home = new URL('/', window.location.origin);
-    if (!next || !URL.canParse(next, home)) {
-        return home;
-    }
-    const url = new URL(next, home);
-    return url.origin === home.origin && isPage(url.pathname) ? url : home;
-}
-
-export function SignInPage({ isPage }: { isPage: (pathname: string) => boolean }) {
+export function SignInPage({ isPage }: { isPage: IsPage }) {
     const [params] = useSearchParams();
     const { state } = useMe();
     const { state: setup } = useResource('setup', getSetup);
@@ -34,9 +25,10 @@ export function SignInPage({ isPage }: { isPage: (pathname: string) => boolean }
     const { state: methods, reload: reloadMethods } = useSignInMethods();
     const [busy, setBusy] = useState(false);
     const after = pageAfter(params.get('next'), isPage);
+    const path = `${after.pathname}${after.search}${after.hash}`;
 
     if (state.status === 'ready') {
-        return <Navigate to={{ pathname: after.pathname, search: after.search, hash: after.hash }} replace />;
+        return <Navigate to={after} replace />;
     }
 
     if (state.status === 'loading' || methods.status === 'loading') {
@@ -54,7 +46,7 @@ export function SignInPage({ isPage }: { isPage: (pathname: string) => boolean }
         const result = await api('/auth/password', { method: 'POST', body: { email, password } });
         if (result.ok) {
             // a full load: nothing in memory from before the sign-in
-            window.location.replace(after.href);
+            window.location.replace(path);
             return;
         }
         setBusy(false);
@@ -98,7 +90,7 @@ export function SignInPage({ isPage }: { isPage: (pathname: string) => boolean }
                 )}
                 <ProviderButtons
                     providers={providers}
-                    start={{ purpose: 'sign-in', next: `${after.pathname}${after.search}${after.hash}` }}
+                    start={{ purpose: 'sign-in', next: path }}
                     divided={withPassword}
                     onRefused={error => setFailure(error.message)}
                 />

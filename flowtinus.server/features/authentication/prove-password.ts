@@ -85,6 +85,6 @@ export async function reauthenticateWithPassword(
         await recordWaits(db, email, waits, request);
         return { allowed: true, result: 'wrong-password' };
     }
-    const marked = await whilePasswordStands(db, proof, tx => markAuthenticated(tx, sessionId, proof.authenticatedAt));
+    const marked = await whilePasswordStands(db, proof, tx => markAuthenticated(tx, sessionId, proof.authenticatedAt, request.now));
     return { allowed: true, result: marked === null ? 'wrong-password' : marked ? 'authenticated' : 'session-over' };
 }

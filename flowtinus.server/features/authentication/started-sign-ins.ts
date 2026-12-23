@@ -4,11 +4,18 @@ import type { OidcChecks } from './oidc';
 
 export const STARTED_MINUTES = 10;
 
+/** asked for inside a session, which goes on. `next`: the page to go back to, when it was not left open */
+export type FromSession = { kind: 'link' | 'reauthentication'; userId: string; sessionId: string; startedAt: string; next?: string };
+
 /** what the sign-in is for. The link's token and the setup code are kept as their hashes, as in their own tables */
 export type SignInPurpose =
+    | FromSession
     | { kind: 'sign-in'; next: string }
     | { kind: 'invitation' | 'recovery'; linkHash: string }
     | { kind: 'setup'; codeHash: string; name: string; email: string };
+
+export const isFromSession = (purpose: SignInPurpose): purpose is FromSession =>
+    purpose.kind === 'link' || purpose.kind === 'reauthentication';
 
 type Started = { method: string; browser: string; checks: OidcChecks; purpose: SignInPurpose };
 
