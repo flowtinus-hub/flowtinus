@@ -34,9 +34,10 @@ outside the token's scopes answers `forbidden`, naming the scope.
 | `resources:write`  | `set_variable` (a workspace's variables: create or change the value; never a secret)                                                                                               |
 | `workspaces:write` | `create_workspace` (only for an admin of the environment)                                                                                                                          |
 
-**In development** the seed (`ENVIRONMENT=DEV`) adds a token for the dev user with every scope:
+**In development** the seed (`ENVIRONMENT=DEV` with `SEED_DEV=true`) adds a token for the dev user with every scope:
 `ftn_dev_local_only_change_with_SEED_DEV_PAT` (`DEV_PAT` in `flowtinus.server/shared/database/seed-dev.ts`). Set
-`SEED_DEV_PAT` in `flowtinus.server/.env` to use your own value.
+`SEED_DEV_PAT` in `flowtinus.server/.env` to use your own value: a new one replaces
+the token at the next start, and a token you revoked stays revoked until you change it.
 
 **Access tokens page** (the editor's sidebar, `/tokens`; the API's `GET /tokens`, `POST /tokens`,
 `POST /tokens/:id/revoke`): each user makes, sees and revokes **their own** tokens (a token is its user's, not a
@@ -221,7 +222,8 @@ The check is in the server (`features/api-tokens/run-scope.ts`, `StartRunHandler
   for real is a run of its own: `get_run` with its id as `runId`.
 - An error a component threw again with another's as its `cause` (a TypeScript's `rethrow($input.wait.firstError)`)
   reads `"Report" ← "Insert": message` in the run's `error` (see [06 · The engine](../runtime/06-engine-envelopes.md)).
-- Links: `EDITOR_URL` (DEV: `http://localhost:5180`) makes the answers carry `editorUrl`; without it, `editorPath`.
+- Links: `EDITOR_URL` (in development and on a local server: `http://localhost:5180`) makes the answers carry
+  `editorUrl`.
 - After pulling a change to the components, rebuild what runs them (`docker compose --profile server up -d --build`):
   the catalog an agent reads is the API's, and the test runs are the supervisors'.
 - No rate limiting in v1 (local or trusted use). Put the API behind a proxy that limits `/mcp` before exposing it.

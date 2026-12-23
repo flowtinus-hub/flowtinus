@@ -22,7 +22,7 @@ export const accessLog = (logger: Logger) =>
             statusCode: status,
             durationMs: Math.round((performance.now() - t0) * 10) / 10,
             workspaceId: c.get('useCase')?.workspaceId || undefined,
-            userId: c.req.header('x-user-id'),
+            userId: c.get('useCase')?.userId || undefined,
         };
         const msg = `${c.req.method} ${c.req.path} ${status}`;
         if (status >= 500) {

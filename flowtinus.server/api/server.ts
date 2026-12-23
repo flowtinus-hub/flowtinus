@@ -1,3 +1,4 @@
+import { appEditorUrl } from '../shared/config/app-editor-url';
 import { appKeyring } from '../shared/config/app-keyring';
 import { readAppSettings } from '../shared/config/app-settings';
 import { describeDatabase } from '../shared/database/database';
@@ -10,19 +11,20 @@ import { createApp } from './app';
 
 const config = readAppSettings();
 const logger = createLogger({ service: 'api', instance: await processName(), level: config.logLevel, format: config.logFormat });
+const keyring = appKeyring(config, line => logger.warn(line));
+const editorUrl = appEditorUrl(config);
 const db = await openDatabaseOrExit(config.databaseUrl);
 if (config.localRepo) {
     await seedLocal(db);
-} else if (config.environment === 'DEV') {
+} else if (config.seedDev) {
     await seedDev(db);
 }
 
-const keyring = appKeyring(config, line => logger.warn(line));
 // the runs go on in the supervisor (another process): what they do reaches the editor through Postgres NOTIFY
 await followRunEvents(db);
 const app = createApp(db, config.environment, keyring, logger, {
-    editorUrl: config.editorUrl,
-    git: { clonesDir: config.gitClonesDir, localRepo: config.localRepo },
+    editorUrl,
+    git: { allowFileUrls: config.seedDev, clonesDir: config.gitClonesDir, localRepo: config.localRepo },
 });
 
 // the environments' branches are fetched on their interval, in the server only (never the supervisors); a local server

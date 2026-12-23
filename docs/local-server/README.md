@@ -23,8 +23,9 @@ stays yours: you branch, commit, push and open pull requests yourself.
 its Postgres.
 
 The api is on port 5190, as the editor expects: stop another Flowtinus server on that port first. It listens only on
-`127.0.0.1`, so only your machine reaches it: its routes take the user from a header, with no login, and another
-machine on the network must not get an admin api.
+`127.0.0.1`, so only your machine reaches it: there is no sign-in, and whoever calls is its server admin. For the same reason it
+answers only to a local name (`localhost`, `*.localhost`, `127.0.0.1`, `[::1]`) and refuses a call from a page of another site. The MCP
+still needs its token.
 
 ## Edit in VS Code
 

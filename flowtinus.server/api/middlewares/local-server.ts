@@ -1,7 +1,21 @@
 import { createMiddleware } from 'hono/factory';
 import { refuseOnLocalServer } from '#features/git/local-server';
+import { isLocalHost } from '#shared/config/local-host';
 import { toHttpError } from '#shared/use-cases/to-http-result';
 import type { AppEnv } from '../app-env';
+
+const isLocalUrl = (url: string): boolean => URL.canParse(url) && isLocalHost(new URL(url).hostname);
+
+/** No sign-in guards a local server, so no web page may reach it: neither by its own origin nor by a name it points here. */
+export const localCallersOnly = () =>
+    createMiddleware<AppEnv>(async (c, next) => {
+        const host = c.req.header('host');
+        const origin = c.req.header('origin');
+        if (!isLocalUrl(host === undefined ? c.req.url : `http://${host}`) || (origin !== undefined && !isLocalUrl(origin))) {
+            return c.json({ error: { code: 'forbidden', message: 'A local server answers only to this machine, as localhost.' } }, 403);
+        }
+        await next();
+    });
 
 export const offOnLocalServer = (what: string) =>
     createMiddleware<AppEnv>(async (c, next) => {

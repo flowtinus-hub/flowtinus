@@ -7,9 +7,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { GITATTRIBUTES, projectToYaml, repoFlowFromYaml, repoFlowToYaml, workspaceToYaml, type FlowFile } from '@flowtinus/core';
 import { git } from '../helpers/git-repos';
-import { ANA } from '../helpers/workspaces';
 import { Keyring } from '#shared/crypto/keyring';
 import { openDatabase, type Database } from '#shared/database/database';
+import { SEEDED_ADMIN, seedLocal } from '#shared/database/seed-dev';
 import { API_SCOPES, insertApiToken, newApiToken } from '#features/api-tokens/api-tokens';
 import { reconcileDisk } from '#features/git/disk-reconcile';
 import { gitOptions, type GitOptions } from '#features/git/git-config';
@@ -71,7 +71,7 @@ describe('on a local server the editor and the MCP write to disk', () => {
     const call = async (method: string, path: string, body?: unknown) => {
         const response = await app.request(path, {
             method,
-            headers: { 'x-user-id': ANA, 'content-type': 'application/json' },
+            headers: { 'content-type': 'application/json' },
             body: body === undefined ? undefined : JSON.stringify(body),
         });
         return { status: response.status, body: (await response.json()) as any };
@@ -87,7 +87,7 @@ describe('on a local server the editor and the MCP write to disk', () => {
         call('PUT', `${scripts}/content`, { path, content, revision });
     const mcpClient = async () => {
         const { token } = newApiToken();
-        await insertApiToken(db, { userId: ANA, name: 'test', token, scopes: API_SCOPES });
+        await insertApiToken(db, { userId: SEEDED_ADMIN.id, name: 'test', token, scopes: API_SCOPES });
         const client = new Client({ name: 'test', version: '1.0.0' });
         await client.connect(
             new StreamableHTTPClientTransport(new URL('http://localhost/mcp'), {
@@ -108,7 +108,7 @@ describe('on a local server the editor and the MCP write to disk', () => {
         mkdirSync(repo);
         git(repo, 'init', '--quiet', '--initial-branch=main');
         db = await openDatabase('memory://');
-        await db.query('INSERT INTO users (id, name, email, is_admin) VALUES ($1, $2, $3, true)', [ANA, 'Ana', 'ana@example.com']);
+        await seedLocal(db);
         options = gitOptions('LOCAL', { clonesDir: join(dir, 'clones'), localRepo: repo });
         app = createApp(db, 'LOCAL', keyring, undefined, { git: options });
         write({
