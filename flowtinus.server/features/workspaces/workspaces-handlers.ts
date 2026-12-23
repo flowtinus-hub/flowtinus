@@ -1,11 +1,14 @@
 import { HANDLE } from '@flowtinus/core';
 import { z } from 'zod';
+import type { Database } from '#shared/database/database';
 import type { UseCaseContext } from '#shared/use-cases/use-case-context';
 import type { UseCaseHandler } from '#shared/use-cases/use-case-handler';
 import { requireRole } from '#shared/use-cases/require-role';
 import { fail, success, type UseCaseResult } from '#shared/use-cases/use-case-result';
 import { validate } from '#shared/use-cases/validate';
 import { and, asc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { recordIdentityEvent } from '#features/audit/identity-events';
+import { isServerAdmin } from '#features/users/server-admin';
 import { users } from '#features/users/user';
 import { membershipsOf, type Membership } from './memberships';
 import { workspaces, type Workspace } from './workspace';
@@ -147,6 +150,18 @@ export class ListWorkspacesHandler implements UseCaseHandler<{ items: WorkspaceL
     }
 }
 
+type RoleChange = { workspaceId: string; userId: string; from?: WorkspaceRole; to?: WorkspaceRole };
+
+const recordRoleChange = (db: Database, ctx: UseCaseContext, { workspaceId, userId, from, to }: RoleChange) =>
+    recordIdentityEvent(db, {
+        action: 'workspace-role-changed',
+        actor: { userId: ctx.userId },
+        target: { type: 'user', id: userId },
+        workspaceId,
+        details: { ...(from && { from }), ...(to && { to }) },
+        client: ctx.client,
+    });
+
 export const CreateWorkspaceCommand = z.object({
     handle: z.string().trim().regex(HANDLE, 'Lowercase letters, digits and hyphens (1 to 40), not starting or ending with a hyphen'),
     name: Fields.name,
@@ -157,9 +172,8 @@ export const CreateWorkspaceCommand = z.object({
 
 export class CreateWorkspaceHandler implements UseCaseHandler<{ id: string; handle: string }> {
     async handle(input: unknown, ctx: UseCaseContext): Promise<UseCaseResult<{ id: string; handle: string }>> {
-        const [user] = await ctx.db.orm.select({ isAdmin: users.isAdmin }).from(users).where(userIs(ctx.userId));
-        if (!user?.isAdmin) {
-            return fail('forbidden', 'Only an admin of the environment can create workspaces.');
+        if (!(await isServerAdmin(ctx.db, ctx.userId))) {
+            return fail('forbidden', 'Only a server admin can create workspaces.');
         }
 
         const parsed = validate(CreateWorkspaceCommand, input);
@@ -176,6 +190,7 @@ export class CreateWorkspaceHandler implements UseCaseHandler<{ id: string; hand
         await ctx.db.transaction(async tx => {
             await tx.orm.insert(workspaces).values({ id, handle, ...fields });
             await tx.orm.insert(workspaceMembers).values({ workspaceId: id, userId: ctx.userId, role: 'admin' });
+            await recordRoleChange(tx, ctx, { workspaceId: id, userId: ctx.userId, to: 'admin' });
         });
         return success({ id, handle });
     }
@@ -319,11 +334,19 @@ export class AddMemberHandler implements UseCaseHandler<MemberView> {
             return fail('not-found', 'No user with this email.', { email: 'No user with this email' });
         }
 
-        const added = await ctx.db.orm
-            .insert(workspaceMembers)
-            .values({ workspaceId: ctx.workspaceId, userId: user.id, role: parsed.value.role })
-            .onConflictDoNothing({ target: [workspaceMembers.workspaceId, workspaceMembers.userId] })
-            .returning({ userId: workspaceMembers.userId });
+        const { workspaceId } = ctx;
+        const { role } = parsed.value;
+        const added = await ctx.db.transaction(async tx => {
+            const rows = await tx.orm
+                .insert(workspaceMembers)
+                .values({ workspaceId, userId: user.id, role })
+                .onConflictDoNothing({ target: [workspaceMembers.workspaceId, workspaceMembers.userId] })
+                .returning({ userId: workspaceMembers.userId });
+            if (rows.length > 0) {
+                await recordRoleChange(tx, ctx, { workspaceId, userId: user.id, to: role });
+            }
+            return rows;
+        });
         if (added.length === 0) {
             return fail('conflict', 'This user is already a member.', { email: 'Already a member' });
         }
@@ -366,12 +389,17 @@ export class UpdateMemberHandler implements UseCaseHandler<MemberView> {
             return fail('conflict', 'A workspace needs at least one admin.');
         }
 
-        const rows = await ctx.db.orm
-            .update(workspaceMembers)
-            .set({ role })
-            .where(and(eq(workspaceMembers.workspaceId, ctx.workspaceId), eq(workspaceMembers.userId, userId)))
-            .returning({ userId: workspaceMembers.userId });
-        if (rows.length === 0) {
+        const { workspaceId } = ctx;
+        const member = and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId));
+        const before = await ctx.db.transaction(async tx => {
+            const [current] = await tx.orm.select({ role: workspaceMembers.role }).from(workspaceMembers).where(member).for('update');
+            if (current && current.role !== role) {
+                await tx.orm.update(workspaceMembers).set({ role }).where(member);
+                await recordRoleChange(tx, ctx, { workspaceId, userId, from: current.role, to: role });
+            }
+            return current;
+        });
+        if (!before) {
             return fail('not-found', 'Member not found.');
         }
 
@@ -398,10 +426,17 @@ export class RemoveMemberHandler implements UseCaseHandler<{ userId: string }> {
             return fail('conflict', 'A workspace needs at least one admin.');
         }
 
-        const rows = await ctx.db.orm
-            .delete(workspaceMembers)
-            .where(and(eq(workspaceMembers.workspaceId, ctx.workspaceId), eq(workspaceMembers.userId, userId)))
-            .returning({ userId: workspaceMembers.userId });
-        return rows.length > 0 ? success({ userId }) : fail('not-found', 'Member not found.');
+        const { workspaceId } = ctx;
+        const removed = await ctx.db.transaction(async tx => {
+            const [row] = await tx.orm
+                .delete(workspaceMembers)
+                .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)))
+                .returning({ role: workspaceMembers.role });
+            if (row) {
+                await recordRoleChange(tx, ctx, { workspaceId, userId, from: row.role });
+            }
+            return row;
+        });
+        return removed ? success({ userId }) : fail('not-found', 'Member not found.');
     }
 }

@@ -37,8 +37,9 @@ export async function findSession(db: Database, value: string, limits: SessionLi
     return { userId: row.user_id };
 }
 
-export async function endSession(db: Database, value: string): Promise<void> {
-    await db.query('DELETE FROM sessions WHERE token_hash = $1', [hashOf(value)]);
+export async function endSession(db: Database, value: string): Promise<Identity | null> {
+    const [row] = await db.query<{ user_id: string }>('DELETE FROM sessions WHERE token_hash = $1 RETURNING user_id', [hashOf(value)]);
+    return row ? { userId: row.user_id } : null;
 }
 
 export async function dropExpiredSessions(db: Database, limits: SessionLimits, now: Date): Promise<void> {

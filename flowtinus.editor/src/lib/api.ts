@@ -17,7 +17,7 @@ export const setCurrentWorkspace = (handle: string) => {
 export const getCurrentWorkspace = () => currentWorkspace;
 
 /** the environment's paths, and a workspace's own (/w/<handle>...), go as they are */
-const AS_IS = /^\/(runs|workers|me|workspaces|tokens|health|auth|w)(\/|\?|$)/;
+const AS_IS = /^\/(runs|workers|me|workspaces|tokens|health|auth|admin|w)(\/|\?|$)/;
 
 /** the api's address of a path: a workspace's under /w/<handle> (the page's workspace unless given) */
 export const apiPath = (path: string, workspace = currentWorkspace) => (AS_IS.test(path) ? path : `/w/${workspace}${path}`);

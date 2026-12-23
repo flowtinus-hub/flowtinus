@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from 'react';
-import { Navigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useSearchParams } from 'react-router';
+import { SETUP_PATH } from '@/app/paths';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { getSetup } from '@/data/setup-api';
+import { useResource } from '@/data/use-resource';
 import { useMe } from '@/data/workspaces/use-workspace';
-import { ThemeToggle } from '@/layout/theme-toggle';
+import { PublicPage } from '@/layout/public-page';
 import { api } from '@/lib/api';
 
 /** the address a sign-in goes on to: whoever wrote the link may have put anything there */
@@ -21,6 +23,7 @@ function pageAfter(next: string | null, isPage: (pathname: string) => boolean): 
 export function SignInPage({ isPage }: { isPage: (pathname: string) => boolean }) {
     const [params] = useSearchParams();
     const { state } = useMe();
+    const { state: setup } = useResource('setup', getSetup);
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [failure, setFailure] = useState('');
@@ -50,52 +53,48 @@ export function SignInPage({ isPage }: { isPage: (pathname: string) => boolean }
     };
 
     return (
-        <main className="relative flex min-h-svh items-center justify-center p-6">
-            <div className="absolute top-4 right-4">
-                <ThemeToggle />
-            </div>
-            <Card className="w-full max-w-sm">
-                <CardHeader>
-                    <CardTitle>
-                        <h1 className="text-xl">Sign in to Flowtinus</h1>
-                    </CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <form className="grid gap-4" onSubmit={event => void submit(event)}>
-                        <div className="grid gap-2">
-                            <Label htmlFor="email">Email</Label>
-                            <Input
-                                id="email"
-                                type="email"
-                                autoComplete="username"
-                                autoFocus
-                                required
-                                value={email}
-                                onChange={event => setEmail(event.target.value)}
-                            />
-                        </div>
-                        <div className="grid gap-2">
-                            <Label htmlFor="password">Password</Label>
-                            <Input
-                                id="password"
-                                type="password"
-                                autoComplete="current-password"
-                                required
-                                value={password}
-                                onChange={event => setPassword(event.target.value)}
-                            />
-                        </div>
-                        {failure && (
-                            <p className="text-sm text-destructive" role="alert">
-                                {failure}
-                            </p>
-                        )}
-                        <Button type="submit" disabled={busy}>
-                            {busy ? 'Signing in...' : 'Sign in'}
-                        </Button>
-                    </form>
-                </CardContent>
-            </Card>
-        </main>
+        <PublicPage title="Sign in to Flowtinus">
+            <form className="grid gap-4" onSubmit={event => void submit(event)}>
+                <div className="grid gap-2">
+                    <Label htmlFor="email">Email</Label>
+                    <Input
+                        id="email"
+                        type="email"
+                        autoComplete="username"
+                        autoFocus
+                        required
+                        value={email}
+                        onChange={event => setEmail(event.target.value)}
+                    />
+                </div>
+                <div className="grid gap-2">
+                    <Label htmlFor="password">Password</Label>
+                    <Input
+                        id="password"
+                        type="password"
+                        autoComplete="current-password"
+                        required
+                        value={password}
+                        onChange={event => setPassword(event.target.value)}
+                    />
+                </div>
+                {failure && (
+                    <p className="text-sm text-destructive" role="alert">
+                        {failure}
+                    </p>
+                )}
+                <Button type="submit" disabled={busy}>
+                    {busy ? 'Signing in...' : 'Sign in'}
+                </Button>
+            </form>
+            {setup.status === 'ready' && setup.value.open && (
+                <p className="mt-4 text-sm text-muted-foreground">
+                    This server has no server admin yet.{' '}
+                    <Link to={SETUP_PATH} className="font-medium text-foreground underline underline-offset-4">
+                        Set it up
+                    </Link>
+                </p>
+            )}
+        </PublicPage>
     );
 }

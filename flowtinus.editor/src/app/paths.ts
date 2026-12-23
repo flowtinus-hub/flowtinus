@@ -7,6 +7,10 @@ export const SIGN_IN_PATH = '/login';
 
 export const signInPath = (next?: string) => (next && next !== '/' ? `${SIGN_IN_PATH}?next=${encodeURIComponent(next)}` : SIGN_IN_PATH);
 
+export const SETUP_PATH = '/setup';
+
+export const AUDIT_PATH = '/admin/audit';
+
 /** the user's workspaces (cards) */
 export const WORKSPACES_PATH = '/workspaces';
 
