@@ -3,7 +3,10 @@ import { signInPath } from '@/app/paths';
 import { hasUnsentEdits } from './unsent-edits';
 import { claimStorage, clearBrowserData, clearTabData, markSessionEnded } from './user-storage';
 
-export type Session = { status: 'active' } | { status: 'ended' | 'another-user'; unsent: boolean } | { status: 'leaving' };
+/** no way back to the page: what it holds is of a user who is gone */
+type Over = 'signed-out' | 'another-user';
+
+export type Session = { status: 'active' } | { status: 'ended' | Over; unsent: boolean } | { status: 'leaving' };
 
 let userId: string | null = null;
 let session: Session = { status: 'active' };
@@ -36,17 +39,17 @@ export function beginSession(id: string) {
     claimStorage(id);
 }
 
-export const isOver = () => userId === null || session.status === 'leaving' || session.status === 'another-user';
+export const isOver = () => userId === null || (session.status !== 'active' && session.status !== 'ended');
 
 export function sessionRefused(code: string) {
-    if (isOver()) {
+    if (userId === null || isOver()) {
         return;
     }
     if (code === 'another-user') {
-        yieldToAnotherUser();
+        closePage('another-user');
     } else if (session.status === 'active') {
         endSession();
-        markSessionEnded();
+        markSessionEnded(userId);
     }
 }
 
@@ -54,13 +57,17 @@ export const endSession = () => moveTo({ status: 'ended', unsent: hasUnsentEdits
 
 export const resumeSession = () => moveTo({ status: 'active' });
 
-export function yieldToAnotherUser() {
+export function closePage(status: Over) {
     const unsent = hasUnsentEdits();
-    moveTo({ status: 'another-user', unsent });
+    moveTo({ status, unsent });
+    clearTabData();
     if (!unsent) {
-        leaveTo('/');
+        leaveClosedPage();
     }
 }
+
+/** home sends whoever is not signed in to the sign-in */
+export const leaveClosedPage = () => leaveTo('/');
 
 export function leaveTo(path: string) {
     moveTo({ status: 'leaving' });

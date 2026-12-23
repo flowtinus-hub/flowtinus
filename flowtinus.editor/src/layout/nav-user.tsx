@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ChevronsUpDown, KeySquare, LogOut } from 'lucide-react';
 import { Link } from 'react-router';
 import { TOKENS_PATH } from '@/app/paths';
+import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar';
@@ -28,15 +29,38 @@ function UserLine({ user }: { user: CurrentUser }) {
     );
 }
 
+/** modal, with no way to close it: an edit made while the sign-out is on its way would be lost */
+function SigningOutDialog({ open }: { open: boolean }) {
+    return (
+        <AlertDialog open={open}>
+            <AlertDialogContent onEscapeKeyDown={event => event.preventDefault()}>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>Signing out...</AlertDialogTitle>
+                    <AlertDialogDescription>Your last changes are saved first.</AlertDialogDescription>
+                </AlertDialogHeader>
+            </AlertDialogContent>
+        </AlertDialog>
+    );
+}
+
 /** The signed-in user at the bottom of the sidebar; a click opens their menu: their Access tokens, then Sign out. */
 export function NavUser({ user }: { user: CurrentUser }) {
     const { isMobile } = useSidebar();
     const hasSignIn = useServerKind() === 'server';
     const [confirm, setConfirm] = useState<ConfirmTarget | null>(null);
+    const [signingOut, setSigningOut] = useState(false);
+    const send = async () => {
+        setSigningOut(true);
+        const result = await signOut();
+        setSigningOut(result.ok);
+        return result;
+    };
     const leave = async () => {
+        setSigningOut(true);
         await waitForAutosaves();
-        const common = { busyLabel: 'Signing out...', onConfirm: signOut };
+        const common = { busyLabel: 'Signing out...', onConfirm: send };
         if (hasUnsentEdits()) {
+            setSigningOut(false);
             setConfirm({
                 ...common,
                 title: 'Sign out without saving?',
@@ -46,7 +70,7 @@ export function NavUser({ user }: { user: CurrentUser }) {
             });
             return;
         }
-        const result = await signOut();
+        const result = await send();
         if (!result.ok) {
             setConfirm({ ...common, title: 'You are still signed in', description: result.error.message, confirmLabel: 'Try again' });
         }
@@ -82,6 +106,7 @@ export function NavUser({ user }: { user: CurrentUser }) {
                     </DropdownMenuContent>
                 </DropdownMenu>
                 <ConfirmDialog target={confirm} onClose={() => setConfirm(null)} />
+                <SigningOutDialog open={signingOut} />
             </SidebarMenuItem>
         </SidebarMenu>
     );

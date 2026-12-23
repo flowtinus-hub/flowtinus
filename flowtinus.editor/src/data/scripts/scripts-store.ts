@@ -52,6 +52,7 @@ const loading = new Map<string, Promise<void>>();
 const contentLoads = new Map<string, Promise<void>>();
 /** per project and path: the save waiting for its moment */
 const pending = new Map<string, ReturnType<typeof setTimeout>>();
+const saving = new Map<string, Promise<void>>();
 /** typed and not saved yet, a refused save included */
 const edited = new Set<string>();
 const key = (projectId: string, path: string) => `${projectId}\n${path}`;
@@ -223,10 +224,24 @@ export async function createScriptPath(projectId: string, text: string, kind: 's
     return errorOf(result);
 }
 
-async function saveNow(projectId: string, path: string) {
-    pending.delete(key(projectId, path));
+/** one save of a script at a time: two under way carry the same revision, and the second is a conflict with the first */
+function saveNow(projectId: string, path: string): Promise<void> {
+    const k = key(projectId, path);
+    cancelSaves(other => other === k);
+    const save = (saving.get(k) ?? Promise.resolve())
+        .then(() => sendScript(projectId, path))
+        .finally(() => {
+            if (saving.get(k) === save) {
+                saving.delete(k);
+            }
+        });
+    saving.set(k, save);
+    return save;
+}
+
+async function sendScript(projectId: string, path: string) {
     const content = projectScripts(projectId).contents[path];
-    if (!content) {
+    if (!content || !edited.has(key(projectId, path))) {
         return;
     }
 

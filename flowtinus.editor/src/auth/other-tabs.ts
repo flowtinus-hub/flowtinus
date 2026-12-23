@@ -1,4 +1,4 @@
-import { currentSession, endSession, isOver, leaveToSignIn, resumeSession, signedInAs, yieldToAnotherUser } from './session';
+import { closePage, currentSession, endSession, isOver, resumeSession, signedInAs } from './session';
 import { hasUnsentEdits } from './unsent-edits';
 import { browserUser, onBrowserUser } from './user-storage';
 
@@ -7,28 +7,30 @@ function followBrowserUser(id: string | null) {
         return;
     }
     const { status } = currentSession();
-    if (id === signedInAs()) {
+    if (id === null) {
+        closePage('signed-out');
+    } else if (id === signedInAs()) {
         if (status === 'ended') {
             resumeSession();
         }
     } else if (id) {
-        yieldToAnotherUser();
+        closePage('another-user');
     } else if (status === 'active') {
-        const signedOut = id === null;
-        if (signedOut && !hasUnsentEdits()) {
-            leaveToSignIn();
-        } else {
-            endSession();
-        }
+        endSession();
+    }
+}
+
+/** Back can restore a page as it was in memory, without the events it missed meanwhile */
+function followAfterRestore() {
+    const id = browserUser();
+    if (currentSession().status === 'leaving' || (id === undefined && !hasUnsentEdits())) {
+        window.location.reload();
+    } else if (id !== undefined) {
+        followBrowserUser(id);
     }
 }
 
 export function followOtherTabs() {
     onBrowserUser(followBrowserUser);
-    // Back can restore a page as it was in memory, the previous user's included
-    window.addEventListener('pageshow', event => {
-        if (event.persisted && signedInAs() !== null && browserUser() !== signedInAs()) {
-            window.location.reload();
-        }
-    });
+    window.addEventListener('pageshow', event => event.persisted && followAfterRestore());
 }

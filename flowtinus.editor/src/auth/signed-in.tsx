@@ -6,7 +6,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Button } from '@/components/ui/button';
 import { useMe } from '@/data/workspaces/use-workspace';
 import { useServerConnection } from '@/lib/server-connection';
-import { leaveTo, leaveToSignIn, useSession } from './session';
+import { leaveClosedPage, leaveToSignIn, useSession } from './session';
 
 function SessionEndedDialog({ unsent, email }: { unsent: boolean; email: string }) {
     return (
@@ -41,6 +41,17 @@ function SessionEndedDialog({ unsent, email }: { unsent: boolean; email: string 
     );
 }
 
+function ClosedPage({ title }: { title: string }) {
+    return (
+        <div className="flex min-h-svh flex-col items-center justify-center gap-3 p-6 text-center">
+            <UserRoundX className="size-8 text-muted-foreground" />
+            <h1 className="text-lg font-semibold">{title}</h1>
+            <p className="max-w-md text-sm text-muted-foreground">This page had changes that were not saved. They are gone.</p>
+            <Button onClick={leaveClosedPage}>Continue</Button>
+        </div>
+    );
+}
+
 export function SignedIn() {
     const { state, reload } = useMe();
     const session = useSession();
@@ -54,16 +65,10 @@ export function SignedIn() {
     }, [online, failed, reload]);
 
     if (session.status === 'another-user') {
-        return (
-            <div className="flex min-h-svh flex-col items-center justify-center gap-3 p-6 text-center">
-                <UserRoundX className="size-8 text-muted-foreground" />
-                <h1 className="text-lg font-semibold">Another user signed in in this browser</h1>
-                <p className="max-w-md text-sm text-muted-foreground">
-                    The changes this page had not saved yet were not saved: they are not the new user&apos;s.
-                </p>
-                <Button onClick={() => leaveTo('/')}>Continue</Button>
-            </div>
-        );
+        return <ClosedPage title="Another user signed in in this browser" />;
+    }
+    if (session.status === 'signed-out') {
+        return <ClosedPage title="You signed out in another tab" />;
     }
     if (state.status === 'loading') {
         return null;
