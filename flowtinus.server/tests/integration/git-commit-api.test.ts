@@ -175,6 +175,28 @@ describe("with git on, a deploy is a Commit to the environment's branch", () => 
         expect(Object.keys(onBranch()).filter(path => path.includes('/flows/'))).toEqual([`${flowPath('Imports/Sales orders')}`]);
     });
 
+    test("a user's new name is the author of their next commits; those before keep the old one", async () => {
+        const { call, newFlow, relabel, repo } = await newWorkspace();
+        const rename = async (name: string) =>
+            expect(
+                (await app.request('/profile', { method: 'PATCH', headers: await signedIn(db, ANA), body: JSON.stringify({ name }) }))
+                    .status,
+            ).toBe(200);
+        const orders = await newFlow('Orders');
+        expect((await call('POST', `/flows/${orders}/deploy`)).status).toBe(200);
+        await rename('Ana Souza');
+        try {
+            await relabel(orders, 'Changed');
+            expect((await call('POST', `/flows/${orders}/deploy`)).status).toBe(200);
+        } finally {
+            await rename('Ana');
+        }
+        expect(git(repo, 'log', '-2', '--format=%an|%ae', 'dev').split('\n')).toEqual([
+            `Ana Souza|${ANA}@example.com`,
+            `Ana|${ANA}@example.com`,
+        ]);
+    });
+
     test('a commit made outside the app shows as its author, tied to an app user when the email matches', async () => {
         const { call, repo, newFlow, flowPath, onBranch } = await newWorkspace();
         const orders = await newFlow('Orders');

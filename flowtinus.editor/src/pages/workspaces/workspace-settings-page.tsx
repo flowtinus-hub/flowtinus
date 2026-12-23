@@ -5,6 +5,7 @@ import { WORKSPACES_PATH } from '@/app/paths';
 import { ConfirmDialog, type ConfirmTarget } from '@/components/confirm-dialog';
 import { UserStatusBadge } from '@/components/user-status-badge';
 import { ResourceView } from '@/components/resource-view';
+import { UserAvatar } from '@/components/user-avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -175,6 +176,7 @@ function Members({ handle, readOnly }: { handle: string; readOnly: boolean }) {
                     <ul className="divide-y rounded-lg border">
                         {list.map(member => (
                             <li key={member.userId} className="flex items-center gap-3 px-4 py-2 text-sm">
+                                <UserAvatar user={{ id: member.userId, name: member.name, photoVersion: member.photoVersion }} />
                                 <div className="grid min-w-0 flex-1">
                                     <span className="flex items-center gap-2">
                                         <span className="truncate font-medium">{member.name}</span>

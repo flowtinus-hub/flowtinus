@@ -3,24 +3,21 @@ import { ChevronsUpDown, KeySquare, LogOut, UserRound } from 'lucide-react';
 import { Link } from 'react-router';
 import { PROFILE_PATH, TOKENS_PATH } from '@/app/paths';
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar';
 import { signOut } from '@/auth/sign-out';
 import { hasUnsentEdits, waitForAutosaves } from '@/auth/unsent-edits';
 import { ConfirmDialog, type ConfirmTarget } from '@/components/confirm-dialog';
+import { UserAvatar } from '@/components/user-avatar';
 import type { Me } from '@/data/workspaces/workspace';
-import { initials } from '@/lib/initials';
 import { useHasSignIn } from '@/lib/server-connection';
 
-type CurrentUser = Pick<Me, 'name' | 'email'>;
+type CurrentUser = Pick<Me, 'id' | 'name' | 'email' | 'photoVersion'>;
 
 function UserLine({ user }: { user: CurrentUser }) {
     return (
         <>
-            <Avatar className="size-8 shrink-0 rounded-lg">
-                <AvatarFallback className="rounded-lg">{initials(user.name)}</AvatarFallback>
-            </Avatar>
+            <UserAvatar user={user} />
             <div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
                 <span className="truncate font-medium">{user.name}</span>
                 <span className="truncate text-xs text-muted-foreground">{user.email}</span>

@@ -216,6 +216,10 @@ _Avoid_: Version, etag
 A person on one server, known there by an id of the server's own whatever way they sign in. The same person on two servers is two users, with nothing shared between their permissions.
 _Avoid_: Account, member (a user's place in a workspace), profile
 
+**Profile**:
+What a user shows to others: their name, photo, email and handle. It is Flowtinus's own: the user changes the name and the photo, and an identity provider at most fills in the first values.
+_Avoid_: Account, user (that is the person)
+
 **External identity**:
 Who an identity provider says a person is, linked to one user of the server at most. The same external identity may be linked to a user on each of several servers.
 _Avoid_: Account, social login, provider user

@@ -12,6 +12,7 @@ import { adapterOf } from '#features/git/adapter-status';
 import { gitOptions } from '#features/git/git-config';
 import { EXTENSION_CONTRACT_VERSION, workspaceToYaml } from '@flowtinus/core';
 import { git } from '../helpers/git-repos';
+import { pngOf } from '../helpers/photos';
 import { createApp } from '../../api/app';
 
 setDefaultTimeout(30_000);
@@ -214,6 +215,22 @@ describe('a local server: LOCAL reported, the git section read-only, and what be
             }
             const body = JSON.stringify({ name: 'agent', scopes: ['flows:read'] });
             expect((await local.request('/tokens', { method: 'POST', headers, body })).status).toBe(201);
+        });
+
+        test('has no profile to change', async () => {
+            const headers = { origin: 'http://localhost:5180', 'content-type': 'application/json' };
+            const before = await (await me({})).json();
+            for (const [method, path, body] of [
+                ['PATCH', '/profile', '{"name":"Ana"}'],
+                ['PUT', '/profile/photo', pngOf()],
+                ['DELETE', '/profile/photo', undefined],
+                ['GET', `/profile/photos/${SEEDED_ADMIN.id}`, undefined],
+            ] as const) {
+                const answer = await local.request(path, { method, headers, body });
+                expect(answer.status, `${method} ${path}`).toBe(409);
+                expect(((await answer.json()) as any).error.message).toContain('This is a local server');
+            }
+            expect(await (await me({})).json()).toEqual(before);
         });
 
         test('has no setup and no audit, though its caller is a server admin', async () => {

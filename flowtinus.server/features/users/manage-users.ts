@@ -5,9 +5,10 @@ import { fail, success, type UseCaseResult } from '#shared/use-cases/use-case-re
 import { plainText, validate } from '#shared/use-cases/validate';
 import { refuseLastServerAdmin, workspacesOnlyAdminOf, type OrphanedWorkspace } from './last-admin';
 import { asServerAdmin, onUser, requireServerAdmin, type AdminRequest, type ManagedUser } from './server-admin';
-import { USER_STATUSES, UserEmail, UserName, type UserStatus } from './user';
+import { USER_STATUSES, UserEmail, type UserStatus } from './user';
 import { changeStatus, refuseUnless } from './user-life';
 import { makeLink, type NewLink } from './user-links';
+import { userName } from './user-name';
 
 const WHAT = 'manage users';
 const PAGE_SIZE = 50;
@@ -83,7 +84,7 @@ async function refuseTakenEmail(tx: Database, email: string, except?: string): P
     return taken.length > 0 ? fail('conflict', 'This email is, or was, of another user.', { email: 'Already in use' }) : null;
 }
 
-export const InviteCommand = z.object({ name: UserName, email: UserEmail });
+export const InviteCommand = z.object({ name: userName(), email: UserEmail });
 
 export async function inviteUser(admin: AdminRequest, input: unknown): Promise<UseCaseResult<{ id: string; link: NewLink }>> {
     return asServerAdmin<{ id: string; link: NewLink }>(admin, WHAT, async tx => {

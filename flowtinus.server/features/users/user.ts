@@ -6,8 +6,6 @@ export const USER_STATUSES = ['invited', 'active', 'deactivated'] as const;
 
 export type UserStatus = (typeof USER_STATUSES)[number];
 
-export const UserName = plainText().trim().min(1, 'Required').max(100, 'At most 100 characters');
-
 export const UserEmail = plainText().trim().min(1, 'Required').max(320, 'Too long').pipe(z.email('Not an email'));
 
 export const users = pgTable('users', {

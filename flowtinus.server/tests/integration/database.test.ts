@@ -49,6 +49,7 @@ describe('database', () => {
                     'sessions',
                     'sign_in_attempts',
                     'user_passwords',
+                    'user_photos',
                     'working_copy',
                     'secrets',
                     'server_setup',

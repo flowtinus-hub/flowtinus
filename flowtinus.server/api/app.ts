@@ -11,6 +11,7 @@ import { sessionAuth } from './middlewares/session-auth';
 import { recentAuthentication } from './middlewares/recent-authentication';
 import { adminRoutes } from './routes/admin.routes';
 import { authRoutes } from './routes/auth.routes';
+import { profileRoutes } from './routes/profile.routes';
 import { sessionRoutes } from './routes/session.routes';
 import { SESSION_LIMITS, type SessionConfig, type SessionLimits } from '#shared/config/session-limits';
 import { proxyList } from '#shared/config/trusted-proxies';
@@ -112,6 +113,7 @@ export function createApp(db: Database, environment: string, keyring?: Keyring, 
     );
     app.route('/runs', runsRoutes(streamCheckMs));
     app.route('/tokens', tokensRoutes(recent));
+    app.route('/profile', profileRoutes(local));
     app.route('/admin', adminRoutes({ local, now, recent }));
     app.get('/workers', async c => toHttpResult(c, await new ListSupervisorsHandler(environment).handle({}, c.get('useCase'))));
     // the same, live (SSE): "workers" with all of it when it opens and whenever it changes (looked at every WORKERS_CHECK_MS;
