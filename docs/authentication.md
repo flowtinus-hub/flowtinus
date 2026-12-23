@@ -1,0 +1,98 @@
+# Sign-in methods
+
+A server lets people sign in with a password, through OIDC identity providers (Keycloak, Auth0, Entra ID, Clerk...), or
+both. The user, their profile and their session are Flowtinus's own: a provider only proves who a person is
+([ADR 0010](adr/0010-user-profile-and-session-are-flowtinus-own.md)). A local server (`LOCAL_REPO`) has no sign-in and
+ignores these settings.
+
+| Variable           | Default | What it is                                       |
+| ------------------ | ------- | ------------------------------------------------ |
+| `PASSWORD_SIGN_IN` | `true`  | `false` turns the password off, for everybody    |
+| `OIDC_PROVIDERS`   | none    | a JSON list of providers, on one line, see below |
+
+The server refuses to start with no method, or with a provider whose settings are wrong; the error says which field. A
+provider that does not answer stops neither the server nor the other methods: it is asked again at the next sign-in.
+
+## A provider
+
+```sh
+OIDC_PROVIDERS='[{"id":"company","name":"The company","issuer":"https://id.example.com/realms/all","clientId":"flowtinus","clientSecret":"..."}]'
+```
+
+| Field                                  |          | What it is                                                                                    |
+| -------------------------------------- | -------- | --------------------------------------------------------------------------------------------- |
+| `id`                                   | required | lowercase letters, digits and hyphens. Never change it: it is part of the return address      |
+| `name`                                 | required | what the sign-in page shows. It may change at any time                                        |
+| `issuer`                               | required | `https`; `http` only on localhost, or in development (`ENVIRONMENT=DEV` with `SEED_DEV=true`) |
+| `clientId`                             | required |                                                                                               |
+| `clientSecret`                         | optional | leave it out for a public client                                                              |
+| `trustEmailWhenUnverifiedClaimMissing` | `false`  | see "The email"                                                                               |
+
+At the provider, register a web client with the Authorization Code flow, and this return address:
+
+```
+<EDITOR_URL>/api/auth/oidc/<id>/return
+```
+
+Flowtinus asks for the scopes `openid email profile`, uses PKCE (S256), `state` and `nonce`, and verifies the signature of
+the ID token with the provider's published keys (RS256 and the other asymmetric algorithms; not HS256).
+
+**To sign in**, a provider needs nothing else. **To count as a recent authentication** (creating an access token, changing
+an email, deactivating someone...), its ID token must also say when the person authenticated, in `auth_time`, and that must
+be less than 10 minutes ago. Keycloak says it always; others only when configured to. Without it the person signs in as
+usual, and those actions are refused to them.
+
+## The email
+
+A person already linked signs in by the issuer and its `sub`, whatever the provider says of their email. The email only
+matters to finish an invitation: the provider must say the email invited, and that it is verified.
+
+- `email_verified: true` is accepted, and `false` always refused.
+- Some providers never send `email_verified`. If yours only has emails it verified, or that your company assigned,
+  `trustEmailWhenUnverifiedClaimMissing` accepts them. Do not turn it on where people type their own email.
+- A missing email is never replaced by the user name.
+
+When a person's email at the provider is not the one invited, a server admin fills it in at `/admin/users` (**Email at a
+provider**). That voids the link and makes another; the person's email in Flowtinus stays the one invited.
+
+## Changing the methods
+
+Changing a `name` changes nothing else. When a method is taken out, its sessions end the next time the server starts; its
+passwords and links are kept, and work again if it returns. Before turning the password off, make sure a server admin can
+sign in through a provider: an access recovery link, made for oneself too, links one.
+
+## On your machine
+
+Keycloak runs in the Compose profile `auth`, at http://localhost:8181 (`KEYCLOAK_PORT`), with a realm imported from
+`keycloak/flowtinus-realm.json`:
+
+```sh
+docker compose --profile auth up -d keycloak
+```
+
+| User         | Password                   |                                          |
+| ------------ | -------------------------- | ---------------------------------------- |
+| `dev`        | `flowtinus-dev-admin`      | `dev@example.com`                        |
+| `editor`     | `flowtinus-dev-editor`     | `editor@example.com`                     |
+| `viewer`     | `flowtinus-dev-viewer`     | `viewer@example.com`                     |
+| `unverified` | `flowtinus-dev-unverified` | `unverified@example.com`, never verified |
+
+Its console is at the same address (`admin`, `flowtinus-dev-keycloak`). **All of these credentials are public and for
+development only**; the port is open only to your machine. The container keeps nothing: made again, it imports the realm
+again, with these users and the same `sub` for each, so the links to them still work.
+
+The server must run outside Docker (`bun run dev`): inside its container, `localhost:8181` is not Keycloak.
+
+**Password only**: nothing to set, as in the [README](../README.md).
+
+**Both**: in `flowtinus.server/.env`, with `SEED_DEV=true`:
+
+```sh
+OIDC_PROVIDERS='[{"id":"keycloak","name":"Keycloak","issuer":"http://localhost:8181/realms/flowtinus","clientId":"flowtinus","clientSecret":"flowtinus-dev-client"}]'
+```
+
+The seeded users have a password and no identity linked. Sign in as `dev@example.com`, make an access recovery link for the
+user at `/admin/users`, open it in a private window and continue with Keycloak.
+
+**OIDC only**: the same, and then `PASSWORD_SIGN_IN=false`. To start from an empty database instead, leave `SEED_DEV` out
+and set `SECRETS_KEYS` and `EDITOR_URL=http://localhost:5180`; then `bun run setup-code` and open `/setup`.

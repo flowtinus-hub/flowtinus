@@ -14,6 +14,7 @@ import { authRoutes } from './routes/auth.routes';
 import { profileRoutes } from './routes/profile.routes';
 import { sessionRoutes } from './routes/session.routes';
 import { SESSION_LIMITS, type SessionConfig, type SessionLimits } from '#shared/config/session-limits';
+import { PASSWORD_ONLY, type SignInMethods } from '#shared/config/sign-in-methods';
 import { proxyList } from '#shared/config/trusted-proxies';
 import { flowsRoutes, runsRoutes, schedulesRoutes, webhooksRoutes } from './routes/flows.routes';
 import { callWebhook } from '#features/webhooks/call-webhook';
@@ -44,13 +45,22 @@ export const WORKERS_CHECK_MS = 2000;
 export type AppOptions = McpRouteOptions & {
     git?: Partial<GitOptions>;
     session?: SessionLimits;
+    signIn?: SignInMethods;
     trustedProxies?: readonly string[];
     now?: () => Date;
     streamCheckMs?: number;
 };
 
 export function createApp(db: Database, environment: string, keyring?: Keyring, logger?: Logger, options: AppOptions = {}) {
-    const { git, session = SESSION_LIMITS, trustedProxies = [], now = () => new Date(), streamCheckMs = STREAM_CHECK_MS, ...mcp } = options;
+    const {
+        git,
+        session = SESSION_LIMITS,
+        signIn = PASSWORD_ONLY,
+        trustedProxies = [],
+        now = () => new Date(),
+        streamCheckMs = STREAM_CHECK_MS,
+        ...mcp
+    } = options;
     const app = new Hono<AppEnv>();
     if (logger) {
         app.use('*', accessLog(logger));
@@ -101,8 +111,8 @@ export function createApp(db: Database, environment: string, keyring?: Keyring, 
     if (!local) {
         app.use('*', ownOriginOnWrites(mcp.editorUrl));
     }
-    const sessions: SessionConfig = { limits: session, now };
-    app.route('/auth', authRoutes(db, { ...sessions, local }));
+    const sessions: SessionConfig = { limits: session, now, methods: signIn };
+    app.route('/auth', authRoutes(db, { ...sessions, local, editorUrl: mcp.editorUrl, logger }));
     app.use('*', sessionAuth({ db, keyring, git: gitConfig }, sessions));
     const recent = recentAuthentication(now, local);
     app.route('/auth', sessionRoutes({ ...sessions, recent }));
@@ -114,7 +124,7 @@ export function createApp(db: Database, environment: string, keyring?: Keyring, 
     app.route('/runs', runsRoutes(streamCheckMs));
     app.route('/tokens', tokensRoutes(recent));
     app.route('/profile', profileRoutes(local));
-    app.route('/admin', adminRoutes({ local, now, recent }));
+    app.route('/admin', adminRoutes({ local, now, recent, providers: signIn.providers }));
     app.get('/workers', async c => toHttpResult(c, await new ListSupervisorsHandler(environment).handle({}, c.get('useCase'))));
     // the same, live (SSE): "workers" with all of it when it opens and whenever it changes (looked at every WORKERS_CHECK_MS;
     // the supervisors' heartbeats change it every few seconds, so it also says the stream is alive)

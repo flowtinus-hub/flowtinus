@@ -2,20 +2,23 @@ import { useState, type FormEvent } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { INVITE_PATH, oneTimeLink, RECOVER_PATH } from '@/app/paths';
 import { CopyButton } from '@/components/copy-button';
+import { Refusal } from '@/components/refusal';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import type { NewLink, ServerUser } from '@/data/users/user';
+import { FILTER_SELECT } from '@/components/filter-toolbar';
+import type { SignInProvider } from '@/data/sessions/sign-in-methods';
+import type { NewLink, ProviderEmail, ServerUser } from '@/data/users/user';
 import type { LinkKind } from '@/data/users/users-api';
-import type { ApiResult } from '@/lib/api';
+import type { ApiError, ApiResult } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 
 export type ShownLink = { kind: LinkKind; name: string; link: NewLink };
 
 const LINK: Record<LinkKind, { title: string; path: string; use: string }> = {
-    invitation: { title: 'Invitation link', path: INVITE_PATH, use: 'join the server and choose a password' },
-    recovery: { title: 'Access recovery link', path: RECOVER_PATH, use: 'choose a new password' },
+    invitation: { title: 'Invitation link', path: INVITE_PATH, use: 'join the server' },
+    recovery: { title: 'Access recovery link', path: RECOVER_PATH, use: 'get back in' },
 };
 
 /** closed only by its own buttons: the link is shown this once */
@@ -118,6 +121,86 @@ function PersonFields({ form, onClose }: { form: PersonForm; onClose: () => void
                 </DialogClose>
                 <Button type="submit" disabled={busy}>
                     {busy ? form.busy : form.submit}
+                </Button>
+            </DialogFooter>
+        </form>
+    );
+}
+
+type ProviderEmailProps = {
+    user: ServerUser | null;
+    providers: SignInProvider[];
+    onSubmit: (user: ServerUser, there: ProviderEmail) => Promise<ApiResult<unknown>>;
+    onClose: () => void;
+};
+
+export function ProviderEmailDialog({ user, ...props }: ProviderEmailProps) {
+    return (
+        <Dialog open={user !== null} onOpenChange={open => !open && props.onClose()}>
+            <DialogContent className="sm:max-w-md">{user && <ProviderEmailFields user={user} {...props} />}</DialogContent>
+        </Dialog>
+    );
+}
+
+function ProviderEmailFields({ user, providers, onSubmit, onClose }: ProviderEmailProps & { user: ServerUser }) {
+    const [there, setThere] = useState<ProviderEmail>(user.providerEmail ?? { method: providers[0]?.id ?? '', email: '' });
+    const [failure, setFailure] = useState<ApiError | null>(null);
+    const [busy, setBusy] = useState(false);
+
+    const submit = async (event: FormEvent) => {
+        event.preventDefault();
+        setBusy(true);
+        const result = await onSubmit(user, there);
+        setBusy(false);
+        if (result.ok) {
+            onClose();
+        } else {
+            setFailure(result.error);
+        }
+    };
+
+    return (
+        <form className="grid gap-4" noValidate onSubmit={event => void submit(event)}>
+            <DialogHeader>
+                <DialogTitle>Email at a provider</DialogTitle>
+                <DialogDescription>
+                    When {user.name} has another email at the provider than {user.email}, which stays theirs here. The invitation link made
+                    before stops working, and you get a new one to send.
+                </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-2">
+                <Label htmlFor="provider">Provider</Label>
+                <select
+                    id="provider"
+                    className={FILTER_SELECT}
+                    value={there.method}
+                    onChange={event => setThere(current => ({ ...current, method: event.target.value }))}
+                >
+                    {providers.map(({ id, name }) => (
+                        <option key={id} value={id}>
+                            {name}
+                        </option>
+                    ))}
+                </select>
+                {failure?.fields?.method && <p className="text-sm text-destructive">{failure.fields.method}</p>}
+            </div>
+            <TextField
+                id="provider-email"
+                label="Email there"
+                type="email"
+                value={there.email}
+                error={failure?.fields?.email}
+                onChange={email => setThere(current => ({ ...current, email }))}
+            />
+            <Refusal text={failure && !failure.fields ? failure.message : ''} />
+            <DialogFooter>
+                <DialogClose asChild>
+                    <Button type="button" variant="outline">
+                        Cancel
+                    </Button>
+                </DialogClose>
+                <Button type="submit" disabled={busy}>
+                    {busy ? 'Saving...' : 'Save'}
                 </Button>
             </DialogFooter>
         </form>

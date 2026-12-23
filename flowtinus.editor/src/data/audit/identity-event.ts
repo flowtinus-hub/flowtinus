@@ -54,4 +54,5 @@ export const ACTION_LABEL: Record<string, string> = {
     'server-admin-given': 'Server admin given',
     'server-admin-taken': 'Server admin taken',
     'workspace-entered': 'Server admin entered a workspace',
+    'identity-linked': 'Identity linked',
 };

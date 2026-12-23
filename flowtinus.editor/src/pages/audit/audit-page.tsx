@@ -213,7 +213,28 @@ const REFUSED: Record<string, string> = {
     code: 'A code that is wrong, used or expired',
     email: 'An email another user has',
     password: 'A password too weak',
+    cancelled: 'Not finished at the provider',
+    failed: 'An answer of the provider that is not valid',
+    unavailable: 'The provider did not answer',
+    'unknown-user': 'An identity no active user has',
+    'identity-taken': 'An identity another user has',
+    'email-missing': 'No email from the provider',
+    'email-unverified': 'An email the provider does not say is verified',
+    'email-mismatch': 'Another email at the provider',
+    'link-void': 'A link used, replaced or expired',
 };
+
+function RefusedBy({ details }: { details: IdentityEvent['details'] }) {
+    const reason = details.refused && (REFUSED[details.refused] ?? details.refused);
+    return (
+        reason && (
+            <span className="block text-xs text-muted-foreground">
+                {reason}
+                {details.email && `: ${details.email}`}
+            </span>
+        )
+    );
+}
 
 function noteOf({ result, target, details }: IdentityEvent): string | null {
     if (result === 'success' || target) {
@@ -238,6 +259,12 @@ function About({ event }: { event: IdentityEvent }) {
             {workspace && (
                 <span className="block text-xs text-muted-foreground">
                     {details.from ?? 'no role'} → {details.to ?? 'no role'} in {workspace.name}
+                </span>
+            )}
+            <RefusedBy details={details} />
+            {details.emailAtProvider && (
+                <span className="block text-xs text-muted-foreground">
+                    Email at {details.method}: {details.emailAtProvider}
                 </span>
             )}
             {event.action === 'email-changed' && (

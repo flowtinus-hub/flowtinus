@@ -2,6 +2,8 @@ export type UserStatus = 'invited' | 'active' | 'deactivated';
 
 export const STATUS_LABEL: Record<UserStatus, string> = { invited: 'Invited', active: 'Active', deactivated: 'Deactivated' };
 
+export type ProviderEmail = { method: string; email: string };
+
 export type ServerUser = {
     id: string;
     name: string;
@@ -13,6 +15,8 @@ export type ServerUser = {
     everActive: boolean;
     /** null: no link to accept */
     invitationExpiresAt: Date | null;
+    /** the email the invitation expects from one provider, when it is not the user's */
+    providerEmail: ProviderEmail | null;
 };
 
 export type UserPage = { items: ServerUser[]; total: number; page: number; pageSize: number };

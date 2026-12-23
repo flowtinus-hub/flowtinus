@@ -23,7 +23,8 @@ const quietWhenServerIsDown: ProxyOptions['configure'] = proxy => {
 
         // the path after the rewrite below: /health, /projects...
         if (!req.url?.startsWith('/health')) {
-            console.warn(`[api] server unreachable: ${req.method} /api${req.url}`);
+            // without the query: the one of a return from an identity provider has its code
+            console.warn(`[api] server unreachable: ${req.method} /api${req.url?.split('?')[0]}`);
         }
 
         if (!res.headersSent && !res.writableEnded) {

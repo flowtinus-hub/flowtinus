@@ -3,31 +3,35 @@ import { z } from 'zod';
 import { signInWithPassword } from '#features/authentication/prove-password';
 import { dropExpiredSessions } from '#features/authentication/session';
 import { signOut } from '#features/authentication/sign-in';
-import type { SessionConfig } from '#shared/config/session-limits';
 import type { Database } from '#shared/database/database';
 import { toHttpError } from '#shared/use-cases/to-http-result';
 import { plainText, validate } from '#shared/use-cases/validate';
 import type { AppEnv } from '../app-env';
 import { noneOnLocalServer } from '../middlewares/local-server';
+import { passwordSignIn } from '../middlewares/password-sign-in';
 import { dropSessionCookie, readSessionCookie, writeSessionCookie } from '../middlewares/session-auth';
 import { jsonBody } from './request-input';
 import { linksRoutes } from './links.routes';
+import { oidcRoutes, type OidcRoutesOptions } from './oidc.routes';
 import { setupRoutes } from './setup.routes';
 import { tooManyAttempts } from './too-many-attempts';
 
-export type AuthRoutesOptions = SessionConfig & { local: boolean };
+export type AuthRoutesOptions = OidcRoutesOptions & { local: boolean };
 
 const Credentials = z.object({
     email: plainText().trim().min(1, 'Required').max(320, 'Too long'),
     password: plainText().min(1, 'Required'),
 });
 
-export function authRoutes(db: Database, { limits, now, local }: AuthRoutesOptions) {
+export function authRoutes(db: Database, { local, editorUrl, logger, ...sessions }: AuthRoutesOptions) {
+    const { limits, now, methods } = sessions;
     return new Hono<AppEnv>()
         .use('*', noneOnLocalServer(local, 'sign-in'))
-        .route('/setup', setupRoutes(db, { limits, now }))
-        .route('/', linksRoutes(db, { limits, now }))
-        .post('/password', async c => {
+        .route('/setup', setupRoutes(db, sessions))
+        .route('/', linksRoutes(db, sessions))
+        .route('/oidc', oidcRoutes(db, { ...sessions, editorUrl, logger }))
+        .get('/methods', c => c.json({ password: methods.password, providers: methods.providers.map(({ id, name }) => ({ id, name })) }))
+        .post('/password', passwordSignIn(methods), async c => {
             const parsed = validate(Credentials, await jsonBody(c));
             if (!parsed.ok) {
                 return toHttpError(c, parsed.error);

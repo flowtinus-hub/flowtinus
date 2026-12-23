@@ -267,6 +267,9 @@ describe('a local server: LOCAL reported, the git section read-only, and what be
                 ['POST', '/auth/invitation'],
                 ['POST', '/auth/recovery/read'],
                 ['POST', '/auth/recovery'],
+                ['GET', '/auth/methods'],
+                ['POST', '/auth/oidc/any/start'],
+                ['GET', '/auth/oidc/any/return'],
             ] as const) {
                 const answer = await local.request(path, { method, headers, body: method === 'GET' ? undefined : body });
                 expect(answer.status, path).toBe(409);

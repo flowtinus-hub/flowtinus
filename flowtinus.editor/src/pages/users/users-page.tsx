@@ -9,15 +9,17 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { UserStatusBadge } from '@/components/user-status-badge';
+import { useProviders, type SignInProvider } from '@/data/sessions/sign-in-methods';
 import { useResource } from '@/data/use-resource';
-import { STATUS_LABEL, type NewLink, type ServerUser, type UserFilter } from '@/data/users/user';
-import { cancelInvitation, changeEmail, deactivateUser, inviteUser, listUsers, makeRecoveryLink, previewDeactivation, reactivateUser, resendInvitation, setServerAdmin, type LinkKind } from '@/data/users/users-api';
+import { methodName } from '@/data/sessions/session';
+import { STATUS_LABEL, type NewLink, type ProviderEmail, type ServerUser, type UserFilter } from '@/data/users/user';
+import { cancelInvitation, changeEmail, deactivateUser, inviteUser, listUsers, makeRecoveryLink, previewDeactivation, reactivateUser, resendInvitation, setProviderEmail, setServerAdmin, type LinkKind } from '@/data/users/users-api';
 import { useMe } from '@/data/workspaces/use-workspace';
 import { useDelayedSearch } from '@/hooks/use-delayed-search';
 import type { ApiResult } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { useLocalServer } from '@/lib/server-connection';
-import { LinkDialog, PersonDialog, type PersonForm, type ShownLink } from './user-dialogs';
+import { LinkDialog, PersonDialog, ProviderEmailDialog, type PersonForm, type ShownLink } from './user-dialogs';
 
 function filterOf(params: URLSearchParams): UserFilter {
     const status = params.get('status') ?? '';
@@ -37,6 +39,8 @@ export function UsersPage() {
     const users = useResource(JSON.stringify(filter), () => listUsers(filter));
     const [confirm, setConfirm] = useState<ConfirmTarget | null>(null);
     const [form, setForm] = useState<PersonForm | null>(null);
+    const [atProvider, setAtProvider] = useState<ServerUser | null>(null);
+    const providers = useProviders();
     const [shown, setShown] = useState<ShownLink | null>(null);
     const [failure, setFailure] = useState('');
     const setFilters = (changes: Record<string, string>) =>
@@ -103,6 +107,7 @@ export function UsersPage() {
                 user,
                 onSubmit: ({ email }) => changing(user, showing('invitation', user.name, changeEmail(user.id, email))),
             }),
+        providerEmail: user => setAtProvider(user),
         cancel: user =>
             setConfirm({
                 title: `Cancel the invitation of ${user.name}?`,
@@ -116,7 +121,7 @@ export function UsersPage() {
             setConfirm({
                 title: `Make an access recovery link for ${user.name}?`,
                 description:
-                    'With it they choose a new password, and every session they have ends. It works for 1 hour, and one made before stops working.',
+                    'With it they set a new way to sign in, and every session they have ends. It works for 1 hour, and one made before stops working.',
                 confirmLabel: 'Make the link',
                 busyLabel: 'Making...',
                 onConfirm: () => showing('recovery', user.name, makeRecoveryLink(user.id)),
@@ -160,7 +165,7 @@ export function UsersPage() {
             setConfirm({
                 title: `Reactivate ${user.name}?`,
                 description: user.everActive
-                    ? 'They sign in again with the password they had, and are back in their workspaces. No session, access token or server admin privilege comes back.'
+                    ? 'They sign in again as they did before, and are back in their workspaces. No session, access token or server admin privilege comes back.'
                     : 'They never signed in, so they are invited again: make them a new invitation link after this.',
                 confirmLabel: 'Reactivate',
                 busyLabel: 'Reactivating...',
@@ -223,7 +228,7 @@ export function UsersPage() {
                         <NoMatch text="No user fits these filters." onClear={() => setParams({}, { replace: true })} />
                     ) : (
                         <>
-                            <UserList users={value.items} myId={myId} actions={actions} />
+                            <UserList users={value.items} myId={myId} providers={providers} actions={actions} />
                             <Pages
                                 value={value}
                                 back="Previous"
@@ -236,6 +241,12 @@ export function UsersPage() {
             </ResourceView>
 
             <PersonDialog form={form} onClose={() => setForm(null)} />
+            <ProviderEmailDialog
+                user={atProvider}
+                providers={providers}
+                onSubmit={(user, there) => showing('invitation', user.name, setProviderEmail(user.id, there))}
+                onClose={() => setAtProvider(null)}
+            />
             <ConfirmDialog target={confirm} onClose={() => setConfirm(null)} />
             <LinkDialog shown={shown} onClose={() => setShown(null)} />
         </div>
@@ -243,17 +254,18 @@ export function UsersPage() {
 }
 
 type UserActions = Record<
-    'resend' | 'email' | 'cancel' | 'recover' | 'privilege' | 'deactivate' | 'reactivate',
+    'resend' | 'email' | 'providerEmail' | 'cancel' | 'recover' | 'privilege' | 'deactivate' | 'reactivate',
     (user: ServerUser) => void | Promise<void>
 >;
 
 type MenuItem = { action: keyof UserActions; label: string; destructive?: boolean };
 
-function menuOf({ status, isAdmin }: ServerUser): MenuItem[] {
+function menuOf({ status, isAdmin }: ServerUser, providers: SignInProvider[]): MenuItem[] {
     if (status === 'invited') {
         return [
             { action: 'resend', label: 'New invitation link' },
             { action: 'email', label: 'Correct the email' },
+            ...(providers.length > 0 ? [{ action: 'providerEmail', label: 'Email at a provider' } as const] : []),
             { action: 'cancel', label: 'Cancel the invitation', destructive: true },
         ];
     }
@@ -275,7 +287,13 @@ function invitationNote({ invitationExpiresAt: until }: ServerUser): string {
     return until <= new Date() ? 'Link expired: make a new one' : `Link until ${formatDateTime(until)}`;
 }
 
-function UserList({ users, myId, actions }: { users: ServerUser[]; myId: string; actions: UserActions }) {
+type UserListProps = { users: ServerUser[]; myId: string; providers: SignInProvider[]; actions: UserActions };
+
+function providerNote({ method, email }: ProviderEmail, providers: SignInProvider[]): string {
+    return `At ${methodName(method, providers)}: ${email}`;
+}
+
+function UserList({ users, myId, providers, actions }: UserListProps) {
     return (
         <ul className="divide-y overflow-hidden rounded-xl border bg-card">
             {users.map(user => (
@@ -292,6 +310,9 @@ function UserList({ users, myId, actions }: { users: ServerUser[]; myId: string;
                         </span>
                         <span className="truncate text-xs text-muted-foreground">{user.email}</span>
                         {user.status === 'invited' && <span className="text-xs text-muted-foreground">{invitationNote(user)}</span>}
+                        {user.providerEmail && (
+                            <span className="truncate text-xs text-muted-foreground">{providerNote(user.providerEmail, providers)}</span>
+                        )}
                     </div>
                     <UserStatusBadge status={user.status} />
                     <DropdownMenu>
@@ -301,7 +322,7 @@ function UserList({ users, myId, actions }: { users: ServerUser[]; myId: string;
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="min-w-52">
-                            {menuOf(user).map(({ action, label, destructive }) => (
+                            {menuOf(user, providers).map(({ action, label, destructive }) => (
                                 <DropdownMenuItem
                                     key={action}
                                     variant={destructive ? 'destructive' : 'default'}

@@ -1,9 +1,8 @@
 import { readFileSync } from 'node:fs';
+import { PASSWORD_METHOD } from '#shared/config/sign-in-methods';
 import type { Database } from '#shared/database/database';
 import { fail, success, type UseCaseResult } from '#shared/use-cases/use-case-result';
-import type { Identity, IdentityProof, SignInAdapter } from './identity';
-
-export const PASSWORD_METHOD = 'password';
+import type { Identity, IdentityProof, NewSignInMethod, SignInAdapter } from './identity';
 
 const MIN = 15;
 const MAX = 128;
@@ -44,9 +43,18 @@ export async function setPassword(db: Database, userId: string, password: string
     return success({ userId });
 }
 
+export const hasPassword = async (db: Database, userId: string): Promise<boolean> =>
+    (await db.query('SELECT 1 FROM user_passwords WHERE user_id = $1', [userId])).length > 0;
+
+export const newPassword = (password: string, now: Date): NewSignInMethod => ({
+    method: PASSWORD_METHOD,
+    authenticatedAt: now,
+    give: (tx, { id }) => setPassword(tx, id, password),
+});
+
 let unknownUserHash: Promise<string> | undefined;
 
-export type PasswordProof = IdentityProof & { who: Identity; hash: string };
+export type PasswordProof = IdentityProof & { who: Identity; hash: string; authenticatedAt: Date };
 
 export class PasswordAdapter implements SignInAdapter<{ email: string; password: string }> {
     readonly method = PASSWORD_METHOD;

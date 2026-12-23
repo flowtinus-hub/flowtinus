@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { recordIdentityEvent, type IdentityAction } from '#features/audit/identity-events';
+import type { OidcProvider } from '#shared/config/sign-in-methods';
 import type { Database } from '#shared/database/database';
 import { fail, success, type UseCaseResult } from '#shared/use-cases/use-case-result';
 import { plainText, validate } from '#shared/use-cases/validate';
@@ -20,6 +21,8 @@ export const ListUsersQuery = z.object({
     page: z.coerce.number().int().min(1).max(1_000_000).default(1),
 });
 
+export type ProviderEmail = { method: string; email: string };
+
 export type UserView = {
     id: string;
     name: string;
@@ -31,6 +34,8 @@ export type UserView = {
     everActive: boolean;
     /** of an invited user's link; null when there is none */
     invitationExpiresAt: string | null;
+    /** of an invited user: the email their invitation expects from one provider, when it is not theirs here */
+    providerEmail: ProviderEmail | null;
 };
 
 export type UserPage = { items: UserView[]; total: number; page: number; pageSize: number };
@@ -46,7 +51,7 @@ export async function listUsers({ db, userId }: AdminRequest, input: unknown): P
     }
 
     const { search, status } = parsed.value;
-    const matches = `FROM users u
+    const matches = `FROM users u LEFT JOIN user_links l ON l.user_id = u.id AND l.kind = 'invitation'
          WHERE ($1::text = '' OR position(lower($1) IN lower(u.name)) > 0 OR position(lower($1) IN lower(u.email)) > 0)
            AND ($2::text IS NULL OR u.status = $2)`;
     const filters = [search, status ?? null];
@@ -55,7 +60,9 @@ export async function listUsers({ db, userId }: AdminRequest, input: unknown): P
     const page = Math.min(parsed.value.page, Math.max(1, Math.ceil(total / PAGE_SIZE)));
     const rows = await db.query<Omit<UserView, 'invitationExpiresAt'> & { expires: Date | null }>(
         `SELECT u.id, u.name, u.email, u.handle, u.status, u.is_admin AS "isAdmin", u.activated_at IS NOT NULL AS "everActive",
-                (SELECT l.expires_at FROM user_links l WHERE l.user_id = u.id AND l.kind = 'invitation') AS expires
+                l.expires_at AS expires,
+                CASE WHEN l.provider_email IS NOT NULL
+                  THEN json_build_object('method', l.provider_method, 'email', l.provider_email) END AS "providerEmail"
            ${matches} ORDER BY lower(u.name), u.id LIMIT ${PAGE_SIZE} OFFSET $3::int`,
         [...filters, (page - 1) * PAGE_SIZE],
     );
@@ -143,12 +150,44 @@ export const changeEmail = (admin: AdminRequest, id: string, input: unknown): Pr
         }
         if (user.status === 'invited') {
             await tx.query('UPDATE users SET email = $2, handle = NULL WHERE id = $1', [id, email]);
+            await tx.query('DELETE FROM user_links WHERE user_id = $1', [id]);
             await recordOn(tx, admin, 'invitation-corrected', id);
             return success({ link: await makeLink(tx, id, 'invitation', admin.now) });
         }
         await tx.query('UPDATE users SET email = $2 WHERE id = $1', [id, email]);
         await recordOn(tx, admin, 'email-changed', id, { from: user.email, to: email });
         return success({ link: null });
+    });
+
+/** for a legitimate difference between the two: the user's own email stays, and the link made before is void */
+export const setProviderEmail = (
+    admin: AdminRequest,
+    id: string,
+    input: unknown,
+    providers: OidcProvider[],
+): Promise<UseCaseResult<{ link: NewLink }>> =>
+    onUser<{ link: NewLink }>(admin, id, WHAT, async (tx, user) => {
+        const known = z.enum(
+            providers.map(provider => provider.id),
+            'Not a provider of this server',
+        );
+        const parsed = validate(z.object({ method: known, email: UserEmail }), input);
+        if (!parsed.ok) {
+            return parsed;
+        }
+        const refused = refuseUnless(user, 'invited');
+        if (refused) {
+            return refused;
+        }
+        const { method, email } = parsed.value;
+        const link = await makeLink(tx, id, 'invitation', admin.now);
+        await tx.query("UPDATE user_links SET provider_method = $2, provider_email = $3 WHERE user_id = $1 AND kind = 'invitation'", [
+            id,
+            method,
+            email,
+        ]);
+        await recordOn(tx, admin, 'invitation-corrected', id, { method, emailAtProvider: email });
+        return success({ link });
     });
 
 export const cancelInvitation = (admin: AdminRequest, id: string) =>

@@ -5,6 +5,7 @@ import { ResourceView } from '@/components/resource-view';
 import { Button } from '@/components/ui/button';
 import { methodName, type UserSession } from '@/data/sessions/session';
 import { endOtherSessions, endSession } from '@/data/sessions/sessions-api';
+import { useProviders, type SignInProvider } from '@/data/sessions/sign-in-methods';
 import type { useResource } from '@/data/use-resource';
 import { browserName } from '@/lib/browser-name';
 import { formatDateTime } from '@/lib/format';
@@ -12,6 +13,7 @@ import { relativeTime } from '@/lib/relative-time';
 
 export function SessionList({ sessions }: { sessions: ReturnType<typeof useResource<UserSession[]>> }) {
     const [confirm, setConfirm] = useState<ConfirmTarget | null>(null);
+    const providers = useProviders();
     const end = (session: UserSession) =>
         setConfirm({
             title: 'End this session?',
@@ -43,7 +45,7 @@ export function SessionList({ sessions }: { sessions: ReturnType<typeof useResou
                     <>
                         <ul className="divide-y overflow-hidden rounded-lg border">
                             {items.map(session => (
-                                <SessionRow key={session.id} session={session} onEnd={() => end(session)} />
+                                <SessionRow key={session.id} session={session} providers={providers} onEnd={() => end(session)} />
                             ))}
                         </ul>
                         {items.some(session => !session.current) && (
@@ -59,7 +61,7 @@ export function SessionList({ sessions }: { sessions: ReturnType<typeof useResou
     );
 }
 
-function SessionRow({ session, onEnd }: { session: UserSession; onEnd: () => void }) {
+function SessionRow({ session, providers, onEnd }: { session: UserSession; providers: SignInProvider[]; onEnd: () => void }) {
     const browser = browserName(session.userAgent);
     return (
         <li className="flex items-center gap-3 px-4 py-3">
@@ -69,7 +71,7 @@ function SessionRow({ session, onEnd }: { session: UserSession; onEnd: () => voi
                     {browser}
                 </span>
                 <span className="text-xs text-muted-foreground">
-                    {methodName(session.method)}
+                    {methodName(session.method, providers)}
                     {' · '}
                     <span title={formatDateTime(session.createdAt)}>signed in {relativeTime(session.createdAt)}</span>
                     {' · '}
