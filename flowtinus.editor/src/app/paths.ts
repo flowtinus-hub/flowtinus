@@ -40,6 +40,8 @@ export const WORKERS_PATH = '/workers';
 /** the user's personal access tokens (for the MCP): theirs, not a workspace's */
 export const TOKENS_PATH = '/tokens';
 
+export const PROFILE_PATH = '/profile';
+
 /** a run's own page: its errors, logs, metrics and data (the tab in ?tab=) */
 export const runPath = (runId: string, tab?: string) => `/runs/${runId}${tab ? `?tab=${tab}` : ''}`;
 

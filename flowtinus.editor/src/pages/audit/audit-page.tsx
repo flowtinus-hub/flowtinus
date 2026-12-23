@@ -7,9 +7,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { listEvents } from '@/data/audit/audit-api';
-import { ACTION_LABEL, browserName, type EventFilter, type EventPage, type IdentityEvent } from '@/data/audit/identity-event';
+import { ACTION_LABEL, type EventFilter, type EventPage, type IdentityEvent } from '@/data/audit/identity-event';
 import { useResource } from '@/data/use-resource';
 import { useDelayedSearch } from '@/hooks/use-delayed-search';
+import { browserName } from '@/lib/browser-name';
 import { formatDate, formatTime } from '@/lib/format';
 import { useLocalServer } from '@/lib/server-connection';
 

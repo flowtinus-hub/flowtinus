@@ -8,9 +8,11 @@ import { localCallersOnly } from './middlewares/local-server';
 import { ownOriginOnWrites } from './middlewares/own-origin';
 import { requestClient } from './middlewares/request-client';
 import { sessionAuth } from './middlewares/session-auth';
+import { recentAuthentication } from './middlewares/recent-authentication';
 import { adminRoutes } from './routes/admin.routes';
 import { authRoutes } from './routes/auth.routes';
-import { SESSION_LIMITS, type SessionLimits } from '#shared/config/session-limits';
+import { sessionRoutes } from './routes/session.routes';
+import { SESSION_LIMITS, type SessionConfig, type SessionLimits } from '#shared/config/session-limits';
 import { proxyList } from '#shared/config/trusted-proxies';
 import { flowsRoutes, runsRoutes, schedulesRoutes, webhooksRoutes } from './routes/flows.routes';
 import { callWebhook } from '#features/webhooks/call-webhook';
@@ -20,6 +22,8 @@ import { projectsRoutes } from './routes/projects.routes';
 import { ListSupervisorsHandler } from '#features/supervisors/list-supervisors/list-supervisors-handler';
 import { toHttpError, toHttpResult } from '#shared/use-cases/to-http-result';
 import { streamSSE } from 'hono/streaming';
+import { membershipsOf } from '#features/workspaces/memberships';
+import { sameMemberships, STREAM_CHECK_MS, untilAccessEnds } from './stream-access';
 import { mcpRoute, type McpRouteOptions } from './routes/mcp.routes';
 import { workspaceContext } from './middlewares/workspace-context';
 import { workspaceRoutes } from './routes/workspaces.routes';
@@ -41,10 +45,11 @@ export type AppOptions = McpRouteOptions & {
     session?: SessionLimits;
     trustedProxies?: readonly string[];
     now?: () => Date;
+    streamCheckMs?: number;
 };
 
 export function createApp(db: Database, environment: string, keyring?: Keyring, logger?: Logger, options: AppOptions = {}) {
-    const { git, session = SESSION_LIMITS, trustedProxies = [], now = () => new Date(), ...mcp } = options;
+    const { git, session = SESSION_LIMITS, trustedProxies = [], now = () => new Date(), streamCheckMs = STREAM_CHECK_MS, ...mcp } = options;
     const app = new Hono<AppEnv>();
     if (logger) {
         app.use('*', accessLog(logger));
@@ -95,40 +100,48 @@ export function createApp(db: Database, environment: string, keyring?: Keyring, 
     if (!local) {
         app.use('*', ownOriginOnWrites(mcp.editorUrl));
     }
-    app.route('/auth', authRoutes(db, { limits: session, now, local }));
-    app.use('*', sessionAuth({ db, keyring, git: gitConfig }, session, now));
+    const sessions: SessionConfig = { limits: session, now };
+    app.route('/auth', authRoutes(db, { ...sessions, local }));
+    app.use('*', sessionAuth({ db, keyring, git: gitConfig }, sessions));
+    const recent = recentAuthentication(now, local);
+    app.route('/auth', sessionRoutes({ ...sessions, recent }));
     app.get('/me', async c => toHttpResult(c, await new GetMeHandler().handle({}, c.get('useCase'))));
     app.get('/workspaces', async c => toHttpResult(c, await new ListWorkspacesHandler().handle(c.req.query(), c.get('useCase'))));
     app.post('/workspaces', async c =>
         toHttpResult(c, await new CreateWorkspaceHandler().handle(await jsonBody(c), c.get('useCase')), 201),
     );
-    app.route('/runs', runsRoutes());
-    app.route('/tokens', tokensRoutes());
+    app.route('/runs', runsRoutes(streamCheckMs));
+    app.route('/tokens', tokensRoutes(recent));
     app.route('/admin', adminRoutes(local));
     app.get('/workers', async c => toHttpResult(c, await new ListSupervisorsHandler(environment).handle({}, c.get('useCase'))));
     // the same, live (SSE): "workers" with all of it when it opens and whenever it changes (looked at every WORKERS_CHECK_MS;
     // the supervisors' heartbeats change it every few seconds, so it also says the stream is alive)
-    app.get('/workers/events', c =>
-        streamSSE(c, async stream => {
+    app.get('/workers/events', async c => {
+        const memberships = await membershipsOf(db, c.get('useCase').userId);
+        return streamSSE(c, async stream => {
             let open = true;
             stream.onAbort(() => {
                 open = false;
             });
-            let last = '';
-            while (open) {
-                const result = await new ListSupervisorsHandler(environment).handle({}, c.get('useCase'));
-                const data = result.ok ? JSON.stringify(result.value) : '';
-                if (open && data && data !== last) {
-                    last = data;
-                    await stream.writeSSE({ event: 'workers', data });
-                } else if (open) {
-                    await stream.writeSSE({ event: 'ping', data: '{}' });
-                }
+            const send = async () => {
+                let last = '';
+                while (open) {
+                    const result = await new ListSupervisorsHandler(environment).handle({}, c.get('useCase'));
+                    const data = result.ok ? JSON.stringify(result.value) : '';
+                    if (open && data && data !== last) {
+                        last = data;
+                        await stream.writeSSE({ event: 'workers', data });
+                    } else if (open) {
+                        await stream.writeSSE({ event: 'ping', data: '{}' });
+                    }
 
-                await stream.sleep(WORKERS_CHECK_MS);
-            }
-        }),
-    );
+                    await stream.sleep(WORKERS_CHECK_MS);
+                }
+            };
+            await Promise.race([send(), untilAccessEnds(stream, streamCheckMs, sameMemberships(c, memberships))]);
+            open = false;
+        });
+    });
     const workspace = new Hono<AppEnv>();
     workspace.use('*', workspaceContext());
     workspace.route('/', workspaceRoutes());

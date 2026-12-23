@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import type { Database } from '#shared/database/database';
 import { fail, success, type UseCaseResult } from '#shared/use-cases/use-case-result';
-import type { IdentityProof, SignInAdapter } from './identity';
+import type { Identity, IdentityProof, SignInAdapter } from './identity';
+
+export const PASSWORD_METHOD = 'password';
 
 const MIN = 15;
 const MAX = 128;
@@ -44,15 +46,17 @@ export async function setPassword(db: Database, userId: string, password: string
 
 let unknownUserHash: Promise<string> | undefined;
 
+export type PasswordProof = IdentityProof & { who: Identity; hash: string };
+
 export class PasswordAdapter implements SignInAdapter<{ email: string; password: string }> {
-    readonly method = 'password';
+    readonly method = PASSWORD_METHOD;
 
     constructor(
         private readonly db: Database,
         private readonly now: () => Date,
     ) {}
 
-    async prove({ email, password }: { email: string; password: string }): Promise<IdentityProof | null> {
+    async prove({ email, password }: { email: string; password: string }): Promise<PasswordProof | null> {
         const text = normalized(password);
         const [row] = await this.db.query<{ id: string; hash: string }>(
             'SELECT u.id, p.hash FROM users u JOIN user_passwords p ON p.user_id = u.id WHERE lower(u.email) = lower($1)',
@@ -62,6 +66,6 @@ export class PasswordAdapter implements SignInAdapter<{ email: string; password:
         unknownUserHash ??= Bun.password.hash(crypto.randomUUID(), 'argon2id');
         const fallback = await unknownUserHash;
         const matches = await Bun.password.verify(lengthOf(text) > MAX ? '' : text, row?.hash ?? fallback);
-        return row && matches ? { who: { userId: row.id }, authenticatedAt: this.now() } : null;
+        return row && matches ? { who: { userId: row.id }, hash: row.hash, authenticatedAt: this.now() } : null;
     }
 }

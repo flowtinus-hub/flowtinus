@@ -77,7 +77,7 @@ describe('database', () => {
         const db = await openDatabase('memory://');
         try {
             await db.exec('DROP TABLE sessions, user_passwords, sign_in_attempts');
-            await db.query("DELETE FROM schema_migrations WHERE name = '23_sessions.sql'");
+            await db.query("DELETE FROM schema_migrations WHERE name IN ('23_sessions.sql', '25_session_user_agent.sql')");
             await db.query("INSERT INTO workspaces (id, handle, name) VALUES ($1, 'renamed', 'Renamed')", [DEV_WORKSPACE_ID]);
             await insertMember(db, DEV_WORKSPACE_ID, { id: SEEDED_ADMIN.id, name: 'Renamed too', isAdmin: true });
             await db.query('UPDATE users SET email = $1 WHERE id = $2', [SEEDED_ADMIN.email, SEEDED_ADMIN.id]);
@@ -97,7 +97,7 @@ describe('database', () => {
             });
             const before = await kept();
 
-            expect(await migrate(db)).toEqual(['23_sessions.sql']);
+            expect(await migrate(db)).toEqual(['23_sessions.sql', '25_session_user_agent.sql']);
             await seedDev(db);
             expect(await kept()).toEqual(before);
 

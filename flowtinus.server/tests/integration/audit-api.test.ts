@@ -9,6 +9,7 @@ import { cookieOf, postSignIn, signedIn } from '../helpers/signed-in';
 import { insertMember, insertUser, insertWorkspace, workspaceHandleOf } from '../helpers/workspaces';
 
 const PASSWORD = 'correct horse battery';
+const NEW_PASSWORD = 'another horse, another battery';
 const DAY = 24 * 60 * 60 * 1000;
 const FIREFOX = 'Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0';
 
@@ -62,6 +63,13 @@ describe('the identity events a server admin reads', () => {
         (await events({ user: `${userId}@example.com`, ...filters })).items;
     const signIn = (password = PASSWORD, email = anaEmail) =>
         postSignIn(app, { email, password }, { 'user-agent': FIREFOX }, '203.0.113.7');
+
+    const as = (cookie: string, method: string, path: string, body?: unknown) =>
+        app.request(path, {
+            method,
+            headers: { cookie, origin: 'http://localhost', 'content-type': 'application/json', 'user-agent': FIREFOX },
+            body: body === undefined ? undefined : JSON.stringify(body),
+        });
 
     describe('are recorded', () => {
         test('for a sign-in, with who, when and from where', async () => {
@@ -169,6 +177,53 @@ describe('the identity events a server admin reads', () => {
             expect(await about(ana, { action: 'sign-out' })).toMatchObject([{ actor: { id: ana }, result: 'success' }]);
         });
 
+        test('for each session its user ends from another one, and not for one already over', async () => {
+            const [mine, second, third] = [cookieOf(await signIn()), cookieOf(await signIn()), cookieOf(await signIn())];
+            const { items } = (await (await as(mine, 'GET', '/auth/sessions')).json()) as { items: { id: string; current: boolean }[] };
+            const one = `/auth/sessions/${items.find(s => !s.current)!.id}`;
+            const ended = { action: 'session-ended', result: 'success', actor: { id: ana }, target: { id: ana }, browser: FIREFOX };
+            expect([(await as(mine, 'DELETE', one)).status, (await as(mine, 'DELETE', one)).status]).toEqual([200, 404]);
+            expect(await about(ana, { action: 'session-ended' })).toMatchObject([ended]);
+
+            await as(mine, 'POST', '/auth/sessions/end-others');
+            await as(mine, 'POST', '/auth/sessions/end-others');
+            expect(await about(ana, { action: 'session-ended' })).toMatchObject([ended, ended]);
+            expect(await Promise.all([mine, second, third].map(async cookie => (await as(cookie, 'GET', '/me')).status))).toEqual([
+                200, 401, 401,
+            ]);
+        });
+
+        test('for a session another sign-in in the same browser takes the place of', async () => {
+            const before = cookieOf(await signIn());
+            await setPassword(db, admin, PASSWORD);
+            const credentials = { email: `${admin}@example.com`, password: PASSWORD };
+            expect((await postSignIn(app, credentials, { cookie: before })).status).toBe(200);
+            expect((await as(before, 'GET', '/me')).status).toBe(401);
+            expect(await about(ana, { action: 'session-ended' })).toMatchObject([{ actor: { id: admin }, target: { id: ana } }]);
+            expect(await about(ana, { action: 'sign-out' })).toEqual([]);
+        });
+
+        test('for a changed password and the sessions it ends, and not for one refused', async () => {
+            const [mine] = [cookieOf(await signIn()), cookieOf(await signIn())];
+            expect((await as(mine, 'PUT', '/auth/password', { password: 'short' })).status).toBe(400);
+            expect((await about(ana)).map(e => e.action)).toEqual(['sign-in', 'sign-in']);
+            expect((await as(mine, 'PUT', '/auth/password', { password: NEW_PASSWORD })).status).toBe(200);
+            const common = { result: 'success', actor: { id: ana }, target: { id: ana }, details: {}, browser: FIREFOX };
+            expect((await about(ana)).slice(0, 2)).toMatchObject([
+                { action: 'session-ended', ...common },
+                { action: 'password-changed', ...common },
+            ]);
+        });
+
+        test('for a wait that wrong passwords of a reauthentication start', async () => {
+            const cookie = cookieOf(await signIn());
+            for (let i = 0; i < 5; i++) {
+                expect((await as(cookie, 'POST', '/auth/reauthenticate', { password: 'wrong' })).status).toBe(403);
+            }
+            expect((await as(cookie, 'POST', '/auth/reauthenticate', { password: PASSWORD })).status).toBe(429);
+            expect((await about(ana)).map(e => e.action)).toEqual(['sign-in-wait', 'sign-in']);
+        });
+
         test('for a personal access token, created and revoked', async () => {
             const headers = { ...(await signedIn(db, ana)), 'content-type': 'application/json' };
             const made = await app.request('/tokens', {
@@ -239,6 +294,21 @@ describe('the identity events a server admin reads', () => {
             expect(await (await app.request('/tokens', { headers })).json()).toMatchObject({ items: [] });
         });
 
+        test('or the password stays and no session ends', async () => {
+            const [mine, other] = [cookieOf(await signIn()), cookieOf(await signIn())];
+            await db.exec('ALTER TABLE audit_events RENAME TO away');
+            const error = spyOn(console, 'error').mockImplementation(() => undefined);
+            try {
+                expect((await as(mine, 'PUT', '/auth/password', { password: NEW_PASSWORD })).status).toBe(500);
+                expect((await as(mine, 'POST', '/auth/sessions/end-others')).status).toBe(500);
+            } finally {
+                error.mockRestore();
+                await db.exec('ALTER TABLE away RENAME TO audit_events');
+            }
+            expect((await as(other, 'GET', '/me')).status).toBe(200);
+            expect((await signIn()).status).toBe(200);
+        });
+
         test('with no password, cookie, token or hash of one', async () => {
             const cookie = cookieOf(await signIn());
             await signIn('a wrong password');
@@ -249,6 +319,8 @@ describe('the identity events a server admin reads', () => {
                 body: JSON.stringify({ name: 't', scopes: ['flows:read'] }),
             });
             const { token, prefix } = (await made.json()) as { token: string; prefix: string };
+            await signIn();
+            await as(cookie, 'PUT', '/auth/password', { password: NEW_PASSWORD });
             await app.request('/auth/sign-out', { method: 'POST', headers });
 
             const kept = JSON.stringify([await db.query('SELECT * FROM audit_events'), await events()], (_, v) =>
@@ -256,7 +328,7 @@ describe('the identity events a server admin reads', () => {
             );
             const hash = (value: string) => new Bun.CryptoHasher('sha256').update(value).digest('hex');
             const value = cookie.split('=')[1]!;
-            for (const secret of [PASSWORD, 'a wrong password', value, hash(value), token, prefix, hash(token)]) {
+            for (const secret of [PASSWORD, NEW_PASSWORD, 'a wrong password', value, hash(value), token, prefix, hash(token)]) {
                 expect(kept).not.toContain(secret);
             }
         });

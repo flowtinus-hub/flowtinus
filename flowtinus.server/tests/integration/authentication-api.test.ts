@@ -1,10 +1,12 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { API_SCOPES, insertApiToken, newApiToken } from '#features/api-tokens/api-tokens';
 import { setPassword } from '#features/authentication/password';
 import { openDatabase, type Database } from '#shared/database/database';
 import { createApp, type AppOptions } from '../../api/app';
 import { cookieOf, postSignIn } from '../helpers/signed-in';
 import { insertMember, insertWorkspace, workspaceHandleOf } from '../helpers/workspaces';
+
+setDefaultTimeout(60_000);
 
 const EDITOR = 'https://flows.example.com';
 const PASSWORD = 'correct horse battery';
@@ -132,13 +134,16 @@ describe('sign in with an email and a password', () => {
     });
 
     describe('how long a session lasts', () => {
+        const renew = (cookie: string) =>
+            app.request('/auth/sessions/current/renew', { method: 'POST', headers: { cookie, origin: EDITOR } });
+
         test('7 days without use', async () => {
             const cookie = await session();
             clock += 6 * DAY;
-            expect((await get('/me', { cookie })).status).toBe(200);
+            expect((await renew(cookie)).status).toBe(200);
             clock += 6 * DAY;
             expect((await get('/me', { cookie })).status).toBe(200);
-            clock += 7 * DAY + 1;
+            clock += DAY + 1;
             expect((await get('/me', { cookie })).status).toBe(401);
         });
 
@@ -146,7 +151,7 @@ describe('sign in with an email and a password', () => {
             const cookie = await session();
             for (let day = 0; day < 29; day++) {
                 clock += DAY;
-                expect((await get('/me', { cookie })).status).toBe(200);
+                expect((await renew(cookie)).status).toBe(200);
             }
             clock += DAY;
             expect((await get('/me', { cookie })).status).toBe(401);

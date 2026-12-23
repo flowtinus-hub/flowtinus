@@ -21,14 +21,15 @@ export function parseEvents(text: string): { events: { type: string; data: strin
 /**
  * Follows a run as it goes (GET /runs/:id/events, SSE, read with fetch so it carries the api's headers, which an
  * EventSource cannot): each "progress" (the run so far) goes to `onProgress`; resolves at "done" with the record and
- * what its worker used ("usage", just before), or null when the stream fails (then the caller asks GET /runs/:id).
+ * what its worker used ("usage", just before), or null when the stream fails (see followRunToEnd).
  */
 export async function followRun(
     id: string,
     onProgress: (progress: RunProgress) => void,
+    signal?: AbortSignal,
 ): Promise<{ record: RunRecord; usage: RunUsage | null } | null> {
     try {
-        const stream = await openStream(`/runs/${id}/events`);
+        const stream = await openStream(`/runs/${id}/events`, signal);
         if (!stream) {
             return null;
         }

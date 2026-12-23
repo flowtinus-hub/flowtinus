@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { ChevronsUpDown, KeySquare, LogOut } from 'lucide-react';
+import { ChevronsUpDown, KeySquare, LogOut, UserRound } from 'lucide-react';
 import { Link } from 'react-router';
-import { TOKENS_PATH } from '@/app/paths';
+import { PROFILE_PATH, TOKENS_PATH } from '@/app/paths';
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -11,7 +11,7 @@ import { hasUnsentEdits, waitForAutosaves } from '@/auth/unsent-edits';
 import { ConfirmDialog, type ConfirmTarget } from '@/components/confirm-dialog';
 import type { Me } from '@/data/workspaces/workspace';
 import { initials } from '@/lib/initials';
-import { useServerKind } from '@/lib/server-connection';
+import { useHasSignIn } from '@/lib/server-connection';
 
 type CurrentUser = Pick<Me, 'name' | 'email'>;
 
@@ -43,10 +43,9 @@ function SigningOutDialog({ open }: { open: boolean }) {
     );
 }
 
-/** The signed-in user at the bottom of the sidebar; a click opens their menu: their Access tokens, then Sign out. */
 export function NavUser({ user }: { user: CurrentUser }) {
     const { isMobile } = useSidebar();
-    const hasSignIn = useServerKind() === 'server';
+    const hasSignIn = useHasSignIn();
     const [confirm, setConfirm] = useState<ConfirmTarget | null>(null);
     const [signingOut, setSigningOut] = useState(false);
     const send = async () => {
@@ -90,6 +89,13 @@ export function NavUser({ user }: { user: CurrentUser }) {
                         <DropdownMenuLabel className="flex items-center gap-2 font-normal">
                             <UserLine user={user} />
                         </DropdownMenuLabel>
+                        {hasSignIn && (
+                            <DropdownMenuItem asChild>
+                                <Link to={PROFILE_PATH}>
+                                    <UserRound /> Profile
+                                </Link>
+                            </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem asChild>
                             <Link to={TOKENS_PATH}>
                                 <KeySquare /> Access tokens

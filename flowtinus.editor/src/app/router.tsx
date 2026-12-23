@@ -11,6 +11,7 @@ import { ScriptsPage } from '@/pages/project-scripts/scripts-page';
 import { SecretsPage } from '@/pages/workspace-secrets/secrets-page';
 import { WorkersPage } from '@/pages/workers/workers-page';
 import { TokensPage } from '@/pages/tokens/tokens-page';
+import { ProfilePage } from '@/pages/profile/profile-page';
 import { WorkspaceSettingsPage } from '@/pages/workspaces/workspace-settings-page';
 import { EnvironmentsPage } from '@/pages/environments/environments-page';
 import { WorkspacesPage } from '@/pages/workspaces/workspaces-page';
@@ -55,6 +56,7 @@ const pages: RouteObject[] = [
             { path: 'runs/:runId/logs', element: <OldRunLogsUrl /> },
             { path: 'workers', element: <WorkersPage /> },
             { path: 'tokens', element: <TokensPage /> },
+            { path: 'profile', element: <ProfilePage /> },
             { path: AUDIT_PATH, element: <AuditPage /> },
         ],
     },

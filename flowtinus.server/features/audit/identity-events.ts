@@ -5,6 +5,8 @@ import type { RequestClient } from '#shared/use-cases/use-case-context';
 export const IDENTITY_ACTIONS = [
     'sign-in',
     'sign-out',
+    'session-ended',
+    'password-changed',
     'token-created',
     'token-revoked',
     'workspace-role-changed',

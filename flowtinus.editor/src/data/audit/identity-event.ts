@@ -33,6 +33,8 @@ export type EventFilter = {
 export const ACTION_LABEL: Record<string, string> = {
     'sign-in': 'Sign-in',
     'sign-out': 'Sign-out',
+    'session-ended': 'Session ended',
+    'password-changed': 'Password changed',
     'token-created': 'Token created',
     'token-revoked': 'Token revoked',
     'workspace-role-changed': 'Workspace role changed',
@@ -40,26 +42,3 @@ export const ACTION_LABEL: Record<string, string> = {
     'setup-code-created': 'Setup code created',
     setup: 'Server set up',
 };
-
-const BROWSERS: [RegExp, string][] = [
-    [/Edg\//, 'Edge'],
-    [/OPR\//, 'Opera'],
-    [/Firefox\//, 'Firefox'],
-    [/Chrome\//, 'Chrome'],
-    [/Safari\//, 'Safari'],
-];
-const SYSTEMS: [RegExp, string][] = [
-    [/Windows/, 'Windows'],
-    [/Android/, 'Android'],
-    [/iPhone|iPad/, 'iOS'],
-    [/Mac OS X/, 'macOS'],
-    [/Linux/, 'Linux'],
-];
-
-const nameIn = (names: [RegExp, string][], text: string) => names.find(([pattern]) => pattern.test(text))?.[1];
-
-export function browserName(userAgent: string): string {
-    const browser = nameIn(BROWSERS, userAgent);
-    const system = nameIn(SYSTEMS, userAgent);
-    return browser ? `${browser}${system ? ` on ${system}` : ''}` : (userAgent.split(' ')[0] ?? userAgent);
-}

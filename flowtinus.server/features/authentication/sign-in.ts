@@ -1,20 +1,17 @@
 import { recordIdentityEvent, type IdentityEvent } from '#features/audit/identity-events';
 import type { Database } from '#shared/database/database';
 import type { RequestContext } from '#shared/use-cases/use-case-context';
-import { endSession, openSession, type NewSession } from './session';
+import { endSession, openSession, recordSessionEnded, type NewSession } from './session';
 import type { Counted } from './sign-in-attempts';
 
-export async function signIn(
-    db: Database,
-    session: NewSession,
-    before: string | undefined,
-    { client, now }: RequestContext,
-): Promise<string> {
+export async function signIn(db: Database, session: NewSession, before: string | undefined, request: RequestContext): Promise<string> {
+    const { client, now } = request;
     return db.transaction(async tx => {
-        if (before) {
-            await endSession(tx, before);
+        const ended = before ? await endSession(tx, before) : null;
+        if (ended) {
+            await recordSessionEnded(tx, { of: ended.userId, by: session.userId }, request);
         }
-        const value = await openSession(tx, session, now);
+        const value = await openSession(tx, session, request);
         const actor = { userId: session.userId };
         await recordIdentityEvent(tx, { action: 'sign-in', actor, details: { method: session.method }, client, at: now });
         return value;

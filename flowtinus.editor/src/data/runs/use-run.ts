@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getRun, type RunView } from '@/data/flows/flows-api';
-import { followRun } from '@/data/flows/run-events';
+import { followRunToEnd } from './follow-run';
 import { isOpen } from './run-history';
 import { useLive, type Loaded } from './use-runs';
 
@@ -32,20 +32,16 @@ export function useRun(id: string) {
         if (!going) {
             return;
         }
-        let stopped = false;
-        void followRun(id, progress => {
-            if (stopped) {
-                return;
-            }
+        const abort = new AbortController();
+        const show = (progress: RunView['record']) =>
+            !abort.signal.aborted &&
             setState(s =>
                 s.for === id && s.loaded.status === 'ready'
                     ? { for: id, loaded: { status: 'ready', value: { ...s.loaded.value, status: 'running', record: progress } } }
                     : s,
             );
-        }).then(() => !stopped && load());
-        return () => {
-            stopped = true;
-        };
+        void followRunToEnd(id, show, abort.signal).then(() => !abort.signal.aborted && load());
+        return () => abort.abort();
     }, [id, going, load]);
 
     const below = run?.calledRuns?.some(r => isOpen(r.status)) ?? false;
