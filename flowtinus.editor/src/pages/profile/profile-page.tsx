@@ -4,10 +4,12 @@ import { listSessions } from '@/data/sessions/sessions-api';
 import { useResource } from '@/data/use-resource';
 import { useHasSignIn } from '@/lib/server-connection';
 import { ChangePasswordForm } from './change-password-form';
+import { NameForm } from './name-form';
+import { PhotoField } from './photo-field';
 import { SessionList } from './session-list';
 
 export function ProfilePage() {
-    const { state } = useMe();
+    const { state, reload } = useMe();
     const hasSignIn = useHasSignIn();
     if (state.status !== 'ready') {
         return null;
@@ -17,8 +19,14 @@ export function ProfilePage() {
         <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6">
             <h1 className="text-2xl font-semibold tracking-tight">Profile</h1>
             <Section title="Personal data">
+                {hasSignIn && (
+                    <>
+                        <PhotoField user={state.me} onChanged={reload} />
+                        <NameForm name={state.me.name} onChanged={reload} />
+                    </>
+                )}
                 <dl className="grid gap-4 sm:grid-cols-2">
-                    <Field label="Name" value={state.me.name} />
+                    {!hasSignIn && <Field label="Name" value={state.me.name} />}
                     <Field label="Email" value={state.me.email} />
                 </dl>
             </Section>
