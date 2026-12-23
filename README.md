@@ -46,7 +46,7 @@ bun run editor                                        # the editor, :5180
 ## The first server admin
 
 A server without `SEED_DEV` starts with nobody in it. Make a setup code on the server, then open `/setup` in the editor
-and type it with your name, email and a password:
+and type it with your name, email and a password (or an identity provider in place of the password):
 
 ```sh
 bun run setup-code                                                      # reads flowtinus.server/.env
@@ -55,18 +55,24 @@ docker compose exec server bun flowtinus.server/api/setup-code-cli.ts   # the se
 
 The code is valid for 1 hour and works once; a new one voids it. No code is made once the server has had a server admin.
 
+## Sign-in methods
+
+People sign in with an email and a password, through any number of OIDC identity providers, or both, as the server is
+configured: [docs/authentication.md](docs/authentication.md) has the settings, what a provider needs, and how to run each
+of them on your machine with the Keycloak of the Compose profile `auth`.
+
 ## Users
 
 A server admin manages the users at `/admin/users`:
 
-- **Invite** a person: you get a link to send them, valid for 7 days, with which they choose a password. No email is sent
-  by the server. Until they use it they can already be added to workspaces. A new link voids the one before, and correcting
-  the email of an invitation makes a new one.
-- **Access recovery link**, for someone who cannot sign in: valid for 1 hour. Using it sets a new password and ends all
-  their sessions.
+- **Invite** a person: you get a link to send them, valid for 7 days, with which they choose a password or sign
+  in through a provider that proves the email invited. No email is sent by the server. Until they use it they can already be
+  added to workspaces. A new link voids the one before, and correcting the email of an invitation makes a new one.
+- **Access recovery link**, for someone who cannot sign in: valid for 1 hour. Using it sets a new password, or links an
+  identity of a provider, and ends all their sessions.
 - **Change the email**: the earlier one stays theirs, only so that git commits made with it still have their author.
 - **Deactivate**: their sessions, access tokens and links end at once and for good. Their schedules, webhooks and
-  deployments go on. Reactivated, they have the workspaces and the password they had.
+  deployments go on. Reactivated, they have the workspaces and the ways to sign in they had.
 - **Server admin**: given and taken. The last active one can be neither demoted nor deactivated.
 
 Each link is shown once, to who made it, and works once. Nobody is ever deleted.

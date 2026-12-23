@@ -1,5 +1,6 @@
 import { appEditorUrl } from '../shared/config/app-editor-url';
 import { appKeyring } from '../shared/config/app-keyring';
+import { appSignInMethods } from '../shared/config/app-sign-in-methods';
 import { readAppSettings } from '../shared/config/app-settings';
 import { describeDatabase } from '../shared/database/database';
 import { openDatabaseOrExit } from '../shared/database/open-or-exit';
@@ -7,6 +8,7 @@ import { seedDev, seedLocal } from '../shared/database/seed-dev';
 import { createLogger } from '../shared/logging/logger';
 import { processName } from '../shared/runtime/container-name';
 import { startAuditRetention } from '../features/audit/retention';
+import { endSessionsOfRemovedMethods } from '../features/authentication/session';
 import { followRunEvents } from '../features/runs/run-events';
 import { createApp } from './app';
 
@@ -14,6 +16,7 @@ const config = readAppSettings();
 const logger = createLogger({ service: 'api', instance: await processName(), level: config.logLevel, format: config.logFormat });
 const keyring = appKeyring(config, line => logger.warn(line));
 const editorUrl = appEditorUrl(config);
+const signIn = appSignInMethods(config);
 const db = await openDatabaseOrExit(config.databaseUrl);
 if (config.localRepo) {
     await seedLocal(db);
@@ -21,11 +24,19 @@ if (config.localRepo) {
     await seedDev(db);
 }
 
+if (!config.localRepo) {
+    const ended = await endSessionsOfRemovedMethods(db, signIn, config.session, new Date());
+    if (ended > 0) {
+        logger.info('Sessions of sign-in methods this server no longer has were ended', { ended });
+    }
+}
+
 // the runs go on in the supervisor (another process): what they do reaches the editor through Postgres NOTIFY
 await followRunEvents(db);
 const app = createApp(db, config.environment, keyring, logger, {
     editorUrl,
     session: config.session,
+    signIn,
     trustedProxies: config.trustedProxies,
     git: { allowFileUrls: config.seedDev, clonesDir: config.gitClonesDir, localRepo: config.localRepo },
 });

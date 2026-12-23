@@ -1,7 +1,8 @@
 import { staysActive } from '#features/users/user-life';
+import { PASSWORD_METHOD } from '#shared/config/sign-in-methods';
 import type { Database } from '#shared/database/database';
 import type { RequestContext } from '#shared/use-cases/use-case-context';
-import { PASSWORD_METHOD, PasswordAdapter, type PasswordProof } from './password';
+import { PasswordAdapter, type PasswordProof } from './password';
 import { markAuthenticated, type SessionIdentity } from './session';
 import { recordFailedSignIn, recordWaits, signIn } from './sign-in';
 import { forgiveAttempts, takeAttempt, type Counted } from './sign-in-attempts';

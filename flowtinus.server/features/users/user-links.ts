@@ -1,5 +1,6 @@
 import { recordIdentityEvent } from '#features/audit/identity-events';
-import { PASSWORD_METHOD, setPassword } from '#features/authentication/password';
+import type { InvitedUser } from '#features/authentication/external-identities';
+import type { NewSignInMethod } from '#features/authentication/identity';
 import { endSessions } from '#features/authentication/session';
 import { signIn } from '#features/authentication/sign-in';
 import { forgiveAttempts } from '#features/authentication/sign-in-attempts';
@@ -15,31 +16,32 @@ const HOURS: Record<LinkKind, number> = { invitation: 7 * 24, recovery: 1 };
 
 const WHAT: Record<LinkKind, string> = { invitation: 'invitation', recovery: 'recovery link' };
 
-const hashOf = (token: string) => new Bun.CryptoHasher('sha256').update(token).digest('hex');
+export const linkHashOf = (token: string) => new Bun.CryptoHasher('sha256').update(token).digest('hex');
 
 /** `token`: shown once to who made it, and kept nowhere */
 export type NewLink = { token: string; expiresAt: string };
 
-/** voids the one before it */
+/** voids the one before it, and keeps what an invitation says of the email at the provider */
 export async function makeLink(tx: Database, userId: string, kind: LinkKind, now: Date): Promise<NewLink> {
     const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
     const expiresAt = new Date(now.getTime() + HOURS[kind] * 60 * 60 * 1000);
     await tx.query(
         `INSERT INTO user_links (user_id, kind, token_hash, expires_at) VALUES ($1, $2, $3, $4)
          ON CONFLICT (user_id, kind) DO UPDATE SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at`,
-        [userId, kind, hashOf(token), expiresAt],
+        [userId, kind, linkHashOf(token), expiresAt],
     );
     return { token, expiresAt: expiresAt.toISOString() };
 }
 
-type LinkedUser = ManagedUser & { name: string };
+type LinkedUser = ManagedUser & InvitedUser & { name: string };
 
-async function userOfLink(db: Database, kind: LinkKind, token: string, now: Date): Promise<LinkedUser | null> {
+async function userOfLink(db: Database, kind: LinkKind, linkHash: string, now: Date): Promise<LinkedUser | null> {
     const [user] = await db.query<LinkedUser>(
-        `SELECT u.id, u.name, u.email, u.status, u.is_admin AS "isAdmin", u.activated_at IS NOT NULL AS "everActive"
+        `SELECT u.id, u.name, u.email, u.status, u.is_admin AS "isAdmin", u.activated_at IS NOT NULL AS "everActive",
+                l.provider_method AS "providerMethod", l.provider_email AS "providerEmail"
            FROM user_links l JOIN users u ON u.id = l.user_id
           WHERE l.kind = $1 AND l.token_hash = $2 AND l.expires_at > $3 AND u.status = $4`,
-        [kind, hashOf(token), now, kind === 'invitation' ? 'invited' : 'active'],
+        [kind, linkHash, now, kind === 'invitation' ? 'invited' : 'active'],
     );
     return user ?? null;
 }
@@ -54,47 +56,51 @@ export async function readLink(
     token: string,
     now: Date,
 ): Promise<UseCaseResult<{ name: string; email: string }>> {
-    const user = await userOfLink(db, kind, token, now);
+    const user = await userOfLink(db, kind, linkHashOf(token), now);
     return user ? success({ name: user.name, email: user.email }) : notGood(kind);
 }
 
 /** the user's row is locked before the link is read for good: of two uses at once, the second finds it gone */
 async function withLink<T>(
     db: Database,
-    { kind, token, password }: { kind: LinkKind; token: string; password: string },
+    { kind, linkHash, by }: { kind: LinkKind; linkHash: string; by: NewSignInMethod<LinkedUser> },
     { now }: RequestContext,
     work: (tx: Database, user: LinkedUser) => Promise<UseCaseResult<T>>,
 ): Promise<UseCaseResult<T>> {
     return db.transaction(async tx => {
-        const found = await userOfLink(tx, kind, token, now);
+        const found = await userOfLink(tx, kind, linkHash, now);
         if (!found) {
             return notGood(kind);
         }
         await tx.query('SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE', [found.id]);
-        const user = await userOfLink(tx, kind, token, now);
+        const user = await userOfLink(tx, kind, linkHash, now);
         if (!user) {
             return notGood(kind);
         }
-        const withPassword = await setPassword(tx, user.id, password);
-        return withPassword.ok ? work(tx, user) : withPassword;
+        const given = await by.give(tx, user);
+        return given.ok ? work(tx, user) : given;
     });
 }
 
-type LinkUse = { token: string; password: string };
-
 /** the invited user, now active, and the value of the session it opens */
-export const acceptInvitation = (db: Database, use: LinkUse, before: string | undefined, request: RequestContext) =>
-    withLink(db, { kind: 'invitation', ...use }, request, async (tx, user) => {
+export const acceptInvitation = (
+    db: Database,
+    linkHash: string,
+    by: NewSignInMethod<InvitedUser>,
+    before: string | undefined,
+    request: RequestContext,
+) =>
+    withLink(db, { kind: 'invitation', linkHash, by }, request, async (tx, user) => {
         const changed = await changeStatus(tx, user, 'accept', user.id, request);
         if (!changed.ok) {
             return changed;
         }
-        const session = { userId: user.id, method: PASSWORD_METHOD, authenticatedAt: request.now };
+        const session = { userId: user.id, method: by.method, authenticatedAt: by.authenticatedAt };
         return success({ userId: user.id, value: await signIn(tx, session, before, request) });
     });
 
-export const recoverAccess = (db: Database, use: LinkUse, request: RequestContext) =>
-    withLink(db, { kind: 'recovery', ...use }, request, async (tx, user) => {
+export const recoverAccess = (db: Database, linkHash: string, by: NewSignInMethod, request: RequestContext) =>
+    withLink(db, { kind: 'recovery', linkHash, by }, request, async (tx, user) => {
         const { client, now: at } = request;
         await tx.query("DELETE FROM user_links WHERE user_id = $1 AND kind = 'recovery'", [user.id]);
         const actor = { userId: user.id };

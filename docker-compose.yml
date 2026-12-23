@@ -47,6 +47,8 @@ services:
       EDITOR_URL: ${EDITOR_URL:-}
       SESSION_IDLE_DAYS: ${SESSION_IDLE_DAYS:-}
       SESSION_MAX_DAYS: ${SESSION_MAX_DAYS:-}
+      PASSWORD_SIGN_IN: ${PASSWORD_SIGN_IN:-}
+      OIDC_PROVIDERS: ${OIDC_PROVIDERS:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       AUDIT_RETENTION_DAYS: ${AUDIT_RETENTION_DAYS:-}
       # empty with SEED_DEV=true: the fixed dev key, as `npm run start` (the secrets stored there still decrypt)
@@ -143,6 +145,24 @@ services:
         condition: service_started
       postgres:
         condition: service_healthy
+
+  # an identity provider to develop the sign-in against, only with `--profile auth` (docs/authentication.md): http://localhost:8181.
+  # Every credential here and in the realm is public and for development: never expose it. It keeps nothing: a new container
+  # imports the realm again
+  keycloak:
+    profiles: ['auth']
+    image: quay.io/keycloak/keycloak:26.8.4
+    restart: unless-stopped
+    command: ['start-dev', '--import-realm']
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_USER:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_PASSWORD:-flowtinus-dev-keycloak}
+      # the only address its client sends people back to
+      FLOWTINUS_EDITOR_URL: ${KEYCLOAK_EDITOR_URL:-http://localhost:5180}
+    ports:
+      - '127.0.0.1:${KEYCLOAK_PORT:-8181}:8080'
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
 
   # a local GitLab to test git sync against, only with `--profile git`: http://localhost:8929 (root / GITLAB_ROOT_PASSWORD),
   # git over ssh on 2224. The first start takes some minutes. From the other containers it is http://gitlab:8929.

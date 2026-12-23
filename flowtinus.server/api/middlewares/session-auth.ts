@@ -21,7 +21,7 @@ export const dropSessionCookie = (c: Context) => deleteCookie(c, COOKIE, ATTRIBU
 
 export const notSignedIn = (c: Context) => c.json({ error: { code: 'unauthenticated', message: 'Sign in to go on.' } }, 401);
 
-export const sessionAuth = (server: Pick<UseCaseContext, 'db' | 'keyring' | 'git'>, { limits, now }: SessionConfig) =>
+export const sessionAuth = (server: Pick<UseCaseContext, 'db' | 'keyring' | 'git'>, sessions: SessionConfig) =>
     createMiddleware<AppEnv>(async (c, next) => {
         let identity: Identity | null;
         if (isLocalServer(server.git)) {
@@ -29,7 +29,7 @@ export const sessionAuth = (server: Pick<UseCaseContext, 'db' | 'keyring' | 'git
             c.set('stillSignedIn', async () => true);
         } else {
             const cookie = readSessionCookie(c);
-            const find = async (): Promise<SessionIdentity | null> => (cookie ? findSession(server.db, cookie, limits, now()) : null);
+            const find = async (): Promise<SessionIdentity | null> => (cookie ? findSession(server.db, cookie, sessions) : null);
             const session = await find();
             if (session) {
                 c.set('session', session);

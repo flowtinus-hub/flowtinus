@@ -7,8 +7,7 @@ import type { RequestContext } from '#shared/use-cases/use-case-context';
 import { UseCaseFailure } from '#shared/use-cases/use-case-failure';
 import { fail, success, type UseCaseResult } from '#shared/use-cases/use-case-result';
 import { plainText } from '#shared/use-cases/validate';
-import type { Identity } from './identity';
-import { setPassword } from './password';
+import type { Identity, NewSignInMethod } from './identity';
 
 const CODE_LENGTH = 24;
 export const SETUP_CODE_MINUTES = 60;
@@ -16,7 +15,10 @@ export const SETUP_CODE_MINUTES = 60;
 // no I, L, O or U: the code may be read aloud or typed. 32 letters, so a byte picks each one as often as the others
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
-const hashOf = (code: string) => new Bun.CryptoHasher('sha256').update(code.toUpperCase().replace(/[^0-9A-Z]/g, '')).digest('hex');
+const GOOD_CODE = 'done_at IS NULL AND code_hash = $1 AND code_expires_at > $2';
+
+export const setupCodeHash = (code: string) =>
+    new Bun.CryptoHasher('sha256').update(code.toUpperCase().replace(/[^0-9A-Z]/g, '')).digest('hex');
 
 const newCode = () =>
     [...crypto.getRandomValues(new Uint8Array(CODE_LENGTH))]
@@ -35,7 +37,7 @@ export async function makeSetupCode(db: Database, now: Date): Promise<string | n
         const made = await tx.query(
             `UPDATE server_setup SET code_hash = $1, code_expires_at = $2::timestamptz + $3::int * interval '1 minute'
               WHERE done_at IS NULL RETURNING only_row`,
-            [hashOf(code), now, SETUP_CODE_MINUTES],
+            [setupCodeHash(code), now, SETUP_CODE_MINUTES],
         );
         if (made.length === 0) {
             return null;
@@ -45,14 +47,30 @@ export async function makeSetupCode(db: Database, now: Date): Promise<string | n
     });
 }
 
-export const SetupCommand = z.object({
+export const SetupFields = z.object({
     code: plainText().trim().min(1, 'Required').max(100, 'Too long'),
     name: userName(),
     email: UserEmail,
-    password: plainText().min(1, 'Required'),
 });
 
-type FirstServerAdmin = z.output<typeof SetupCommand>;
+type FirstServerAdmin = { codeHash: string; name: string; email: string; signIn: NewSignInMethod };
+
+export async function checkSetupCode(db: Database, code: string, request: RequestContext): Promise<UseCaseResult<{ codeHash: string }>> {
+    const codeHash = setupCodeHash(code);
+    if ((await db.query(`SELECT 1 FROM server_setup WHERE ${GOOD_CODE}`, [codeHash, request.now])).length > 0) {
+        return success({ codeHash });
+    }
+    return refuseCode(db, request);
+}
+
+async function refuseCode(db: Database, request: RequestContext): Promise<UseCaseResult<never>> {
+    if (!(await isSetupOpen(db))) {
+        return fail('conflict', 'This server is already set up.');
+    }
+    await recordRefusal(db, 'code', request);
+    const message = 'This code is wrong, used or expired. Make a new one on the server.';
+    return fail('forbidden', message, { code: message });
+}
 
 export async function setUpServer(db: Database, admin: FirstServerAdmin, request: RequestContext): Promise<UseCaseResult<Identity>> {
     try {
@@ -68,12 +86,7 @@ export async function setUpServer(db: Database, admin: FirstServerAdmin, request
         return { ok: false, error: error.error };
     }
 
-    if (!(await isSetupOpen(db))) {
-        return fail('conflict', 'This server is already set up.');
-    }
-    await recordRefusal(db, 'code', request);
-    const message = 'This code is wrong, used or expired. Make a new one on the server.';
-    return fail('forbidden', message, { code: message });
+    return refuseCode(db, request);
 }
 
 const recordRefusal = (db: Database, refused: string, { client, now }: RequestContext) =>
@@ -83,8 +96,8 @@ const recordRefusal = (db: Database, refused: string, { client, now }: RequestCo
 async function useCode(tx: Database, admin: FirstServerAdmin, { client, now }: RequestContext): Promise<Identity | null> {
     const taken = await tx.query(
         `UPDATE server_setup SET code_hash = NULL, code_expires_at = NULL
-          WHERE done_at IS NULL AND code_hash = $1 AND code_expires_at > $2 RETURNING only_row`,
-        [hashOf(admin.code), now],
+          WHERE ${GOOD_CODE} RETURNING only_row`,
+        [admin.codeHash, now],
     );
     if (taken.length === 0) {
         return null;
@@ -98,9 +111,9 @@ async function useCode(tx: Database, admin: FirstServerAdmin, { client, now }: R
     if (added.length === 0) {
         throw new UseCaseFailure('conflict', 'A user already has this email.', { email: 'Already in use' });
     }
-    const withPassword = await setPassword(tx, userId, admin.password);
-    if (!withPassword.ok) {
-        const { code, message, fields } = withPassword.error;
+    const given = await admin.signIn.give(tx, { id: userId });
+    if (!given.ok) {
+        const { code, message, fields } = given.error;
         throw new UseCaseFailure(code, message, fields);
     }
     await recordIdentityEvent(tx, { action: 'setup', actor: { userId }, target: { type: 'user', id: userId }, client, at: now });

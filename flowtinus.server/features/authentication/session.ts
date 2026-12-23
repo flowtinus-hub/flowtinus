@@ -1,5 +1,6 @@
 import { recordIdentityEvent } from '#features/audit/identity-events';
-import type { SessionLimits } from '#shared/config/session-limits';
+import type { SessionConfig, SessionLimits } from '#shared/config/session-limits';
+import { methodIds, type SignInMethods } from '#shared/config/sign-in-methods';
 import type { Database } from '#shared/database/database';
 import type { RequestContext } from '#shared/use-cases/use-case-context';
 import type { Identity } from './identity';
@@ -11,8 +12,8 @@ const hashOf = (value: string) => new Bun.CryptoHasher('sha256').update(value).d
 const daysBefore = (now: Date, days: number) => new Date(now.getTime() - days * DAY_MS);
 const oldestAlive = (limits: SessionLimits, now: Date) => [daysBefore(now, limits.idleDays), daysBefore(now, limits.maxDays)];
 
-export type NewSession = Identity & { method: string; authenticatedAt: Date };
-export type SessionIdentity = Identity & { sessionId: string; authenticatedAt: Date };
+export type NewSession = Identity & { method: string; authenticatedAt?: Date };
+export type SessionIdentity = Identity & { sessionId: string; authenticatedAt: Date | null };
 
 export async function openSession(
     db: Database,
@@ -23,18 +24,22 @@ export async function openSession(
     await db.query(
         `INSERT INTO sessions (id, user_id, token_hash, method, authenticated_at, created_at, last_used_at, user_agent)
          VALUES ($1, $2, $3, $4, $5, $6, $6, $7)`,
-        [crypto.randomUUID(), userId, hashOf(value), method, authenticatedAt, now, client.browser],
+        [crypto.randomUUID(), userId, hashOf(value), method, authenticatedAt ?? null, now, client.browser],
     );
     return value;
 }
 
-export async function findSession(db: Database, value: string, limits: SessionLimits, now: Date): Promise<SessionIdentity | null> {
-    const [row] = await db.query<{ id: string; user_id: string; authenticated_at: Date }>(
-        `SELECT s.id, s.user_id, s.authenticated_at FROM sessions s JOIN users u ON u.id = s.user_id AND u.status = 'active'
+export async function findSession(db: Database, value: string, { limits, now, methods }: SessionConfig): Promise<SessionIdentity | null> {
+    const [row] = await db.query<{ id: string; user_id: string; method: string; authenticated_at: Date | null }>(
+        `SELECT s.id, s.user_id, s.method, s.authenticated_at FROM sessions s JOIN users u ON u.id = s.user_id AND u.status = 'active'
           WHERE s.token_hash = $1 AND s.last_used_at > $2 AND s.created_at > $3`,
-        [hashOf(value), ...oldestAlive(limits, now)],
+        [hashOf(value), ...oldestAlive(limits, now())],
     );
-    return row ? { userId: row.user_id, sessionId: row.id, authenticatedAt: new Date(row.authenticated_at) } : null;
+    // a process with the configuration from before may still open one of a method taken out
+    if (!row || !methodIds(methods).includes(row.method)) {
+        return null;
+    }
+    return { userId: row.user_id, sessionId: row.id, authenticatedAt: row.authenticated_at && new Date(row.authenticated_at) };
 }
 
 export async function renewSession(db: Database, sessionId: string, now: Date): Promise<void> {
@@ -100,6 +105,25 @@ export async function endSessions(
         }
         return ended.length;
     });
+}
+
+/** the user's row is locked first, as everywhere: of two processes starting together, one ends each session */
+export async function endSessionsOfRemovedMethods(db: Database, methods: SignInMethods, limits: SessionLimits, now: Date): Promise<number> {
+    await dropExpiredSessions(db, limits, now);
+    const configured = methodIds(methods);
+    const open = await db.query<{ userId: string; method: string }>('SELECT DISTINCT user_id AS "userId", method FROM sessions');
+    let ended = 0;
+    for (const { userId, method } of open.filter(session => !configured.includes(session.method))) {
+        await db.transaction(async tx => {
+            await tx.query('SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE', [userId]);
+            for (const _ of await tx.query('DELETE FROM sessions WHERE user_id = $1 AND method = $2 RETURNING id', [userId, method])) {
+                const target = { type: 'user', id: userId } as const;
+                await recordIdentityEvent(tx, { action: 'session-ended', actor: 'command', target, details: { method }, at: now });
+                ended += 1;
+            }
+        });
+    }
+    return ended;
 }
 
 export const recordSessionEnded = (db: Database, { of, by }: { of: string; by: string }, { client, now }: RequestContext) =>

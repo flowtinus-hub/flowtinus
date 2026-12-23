@@ -1,0 +1,40 @@
+import type { Database } from '#shared/database/database';
+import { pgJson } from '#shared/database/jsonb';
+import type { OidcChecks } from './oidc';
+
+export const STARTED_MINUTES = 10;
+
+/** what the sign-in is for. The link's token and the setup code are kept as their hashes, as in their own tables */
+export type SignInPurpose =
+    | { kind: 'sign-in'; next: string }
+    | { kind: 'invitation' | 'recovery'; linkHash: string }
+    | { kind: 'setup'; codeHash: string; name: string; email: string };
+
+type Started = { method: string; browser: string; checks: OidcChecks; purpose: SignInPurpose };
+
+const hashOf = (value: string) => new Bun.CryptoHasher('sha256').update(value).digest('hex');
+
+export const newBrowserValue = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
+
+export async function keepStarted(db: Database, { method, browser, checks, purpose }: Started, now: Date): Promise<void> {
+    await db.query('DELETE FROM started_sign_ins WHERE expires_at <= $1', [now]);
+    await db.query(
+        `INSERT INTO started_sign_ins (state_hash, browser_hash, method, nonce, code_verifier, purpose, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6::text::jsonb, $7::timestamptz + $8::int * interval '1 minute')`,
+        [hashOf(checks.state), hashOf(browser), method, checks.nonce, checks.codeVerifier, pgJson(purpose), now, STARTED_MINUTES],
+    );
+}
+
+/** once: of two returns at the same time, one finds it */
+export async function takeStarted(
+    db: Database,
+    { method, browser, state }: { method: string; browser: string; state: string },
+    now: Date,
+): Promise<{ checks: OidcChecks; purpose: SignInPurpose } | null> {
+    const [row] = await db.query<{ nonce: string; code_verifier: string; purpose: SignInPurpose }>(
+        `DELETE FROM started_sign_ins WHERE state_hash = $1 AND browser_hash = $2 AND method = $3 AND expires_at > $4
+         RETURNING nonce, code_verifier, purpose`,
+        [hashOf(state), hashOf(browser), method, now],
+    );
+    return row ? { checks: { state, nonce: row.nonce, codeVerifier: row.code_verifier }, purpose: row.purpose } : null;
+}

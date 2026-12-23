@@ -1,6 +1,6 @@
 import type { WorkspaceRole } from '@/data/workspaces/workspace';
 import { api, type ApiResult } from '@/lib/api';
-import type { NewLink, ServerUser, UserFilter, UserPage, UserStatus } from './user';
+import type { NewLink, ProviderEmail, ServerUser, UserFilter, UserPage, UserStatus } from './user';
 
 type UserDto = Omit<ServerUser, 'invitationExpiresAt'> & { invitationExpiresAt: string | null };
 
@@ -28,6 +28,9 @@ export const cancelInvitation = (id: string) => api<unknown>(`/admin/users/${id}
 /** of an invited user, with a new link in place of the one it voids */
 export const changeEmail = (id: string, email: string) =>
     api<{ link: NewLink | null }>(`/admin/users/${id}/email`, { method: 'PUT', body: { email } });
+
+export const setProviderEmail = (id: string, there: ProviderEmail) =>
+    api<{ link: NewLink }>(`/admin/users/${id}/invitation/provider-email`, { method: 'PUT', body: there });
 
 export const makeRecoveryLink = (id: string) => post<{ link: NewLink }>(`/${id}/recovery`);
 

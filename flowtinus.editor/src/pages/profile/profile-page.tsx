@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 import { useMe } from '@/data/workspaces/use-workspace';
 import { listSessions } from '@/data/sessions/sessions-api';
+import { getOwnMethods, useSignInMethods } from '@/data/sessions/sign-in-methods';
 import { useResource } from '@/data/use-resource';
 import { useHasSignIn } from '@/lib/server-connection';
+import { KeyRound } from 'lucide-react';
 import { ChangePasswordForm } from './change-password-form';
 import { NameForm } from './name-form';
 import { PhotoField } from './photo-field';
@@ -37,10 +39,25 @@ export function ProfilePage() {
 
 function SignInSections({ email }: { email: string }) {
     const sessions = useResource('sessions', listSessions);
+    const { state: methods } = useSignInMethods();
+    const { state: own } = useResource('own-methods', getOwnMethods);
     return (
         <>
             <Section title="Sign-in methods">
-                <ChangePasswordForm email={email} onChange={change => sessions.run(change)} />
+                {own.status === 'ready' && own.value.providers.length > 0 && (
+                    <ul className="divide-y overflow-hidden rounded-lg border">
+                        {own.value.providers.map(({ id, name }) => (
+                            <li key={id} className="flex items-center gap-3 px-4 py-3 text-sm">
+                                <KeyRound className="size-5 shrink-0 text-muted-foreground" />
+                                <span className="font-medium">{name}</span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {own.status === 'error' && <p className="text-sm text-destructive">{own.error.message}</p>}
+                {methods.status === 'ready' && methods.value.password && (
+                    <ChangePasswordForm email={email} onChange={change => sessions.run(change)} />
+                )}
             </Section>
             <Section title="Sessions">
                 <SessionList sessions={sessions} />

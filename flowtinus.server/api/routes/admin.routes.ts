@@ -1,8 +1,9 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { ListEventsHandler } from '#features/audit/list-events-handler';
-import { cancelInvitation, changeEmail, deactivateUser, inviteUser, listUsers, makeRecoveryLink, previewDeactivation, reactivateUser, resendInvitation, setServerAdmin } from '#features/users/manage-users';
+import { cancelInvitation, changeEmail, deactivateUser, inviteUser, listUsers, makeRecoveryLink, previewDeactivation, reactivateUser, resendInvitation, setProviderEmail, setServerAdmin } from '#features/users/manage-users';
 import type { AdminRequest } from '#features/users/server-admin';
+import type { OidcProvider } from '#shared/config/sign-in-methods';
 import { enterWorkspace, listServerWorkspaces } from '#features/workspaces/server-workspaces';
 import { toHttpError, toHttpResult } from '#shared/use-cases/to-http-result';
 import type { UseCaseResult } from '#shared/use-cases/use-case-result';
@@ -12,11 +13,16 @@ import { noneOnLocalServer } from '../middlewares/local-server';
 import type { recentAuthentication } from '../middlewares/recent-authentication';
 import { jsonBody } from './request-input';
 
-export type AdminRoutesOptions = { local: boolean; now: () => Date; recent: ReturnType<typeof recentAuthentication> };
+export type AdminRoutesOptions = {
+    local: boolean;
+    now: () => Date;
+    recent: ReturnType<typeof recentAuthentication>;
+    providers: OidcProvider[];
+};
 
 const Id = z.object({ id: z.uuid('Invalid') });
 
-export function adminRoutes({ local, now, recent }: AdminRoutesOptions) {
+export function adminRoutes({ local, now, recent, providers }: AdminRoutesOptions) {
     const adminOf = (c: Context<AppEnv>): AdminRequest => {
         const { db, userId } = c.get('useCase');
         return { db, userId, client: c.get('client'), now: now() };
@@ -34,6 +40,10 @@ export function adminRoutes({ local, now, recent }: AdminRoutesOptions) {
         .post('/users', async c => toHttpResult(c, await inviteUser(adminOf(c), await jsonBody(c)), 201))
         .post('/users/:id/invitation', onId(resendInvitation))
         .delete('/users/:id/invitation', onId(cancelInvitation))
+        .put(
+            '/users/:id/invitation/provider-email',
+            onId((admin, id, body) => setProviderEmail(admin, id, body, providers)),
+        )
         .put('/users/:id/email', recent, onId(changeEmail))
         .post('/users/:id/recovery', recent, onId(makeRecoveryLink))
         .get('/users/:id/deactivation', onId(previewDeactivation))

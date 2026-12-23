@@ -228,6 +228,10 @@ _Avoid_: Account, social login, provider user
 One way a server lets people prove who they are: a password, or one identity provider. A server has one or more, and a user may use several.
 _Avoid_: Provider (alone), login type, strategy
 
+**Email at the provider**:
+The email an invited person has at one identity provider, filled in by a server admin when it is not the invitation's. It only decides whether that provider proves the invitation is theirs: the user's own email does not change.
+_Avoid_: Alternative email, provider login
+
 **Identity provider**:
 An outside system that says who a person is, such as a company's Keycloak. It proves the identity and nothing else: the user, their profile, their permissions and their session are the server's.
 _Avoid_: Provider adapter (that is git's), auth provider, SSO (alone)

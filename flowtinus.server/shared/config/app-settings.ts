@@ -5,6 +5,7 @@ import { LOG_FORMATS, LOG_LEVELS, type LogFormat, type ServerLogLevel } from '..
 import { parseKeys, type KeyEntry } from '../crypto/keyring';
 import { isLocalHost } from './local-host';
 import { SESSION_LIMITS, type SessionLimits } from './session-limits';
+import { oidcProviders, PASSWORD_ONLY, type SignInMethods } from './sign-in-methods';
 import { proxyList } from './trusted-proxies';
 
 /*
@@ -26,6 +27,7 @@ export type AppSettings = {
     workerColor?: string;
     editorUrl?: string;
     session: SessionLimits;
+    signIn: SignInMethods;
     trustedProxies: string[];
     auditRetentionDays: number;
     /** the keys that encrypt the secrets (SECRETS_KEYS, the last one encrypts); empty = the fixed dev key, where appKeyring allows it */
@@ -190,6 +192,15 @@ function sessionLimits(env: Record<string, string | undefined>): SessionLimits {
     return { idleDays, maxDays };
 }
 
+function signInMethods(env: Record<string, string | undefined>, seedDev: boolean): SignInMethods {
+    const password = env.PASSWORD_SIGN_IN?.trim() ? bool('PASSWORD_SIGN_IN', env.PASSWORD_SIGN_IN) : true;
+    try {
+        return { password, providers: oidcProviders(env.OIDC_PROVIDERS, seedDev) };
+    } catch (e) {
+        throw new AppSettingsError(`OIDC_PROVIDERS: ${(e as Error).message}.`);
+    }
+}
+
 function proxies(value: string | undefined): string[] {
     const entries = list(value, []);
     try {
@@ -217,6 +228,7 @@ export function readAppSettings(env: Record<string, string | undefined> = proces
         editorUrl:
             publicUrl('EDITOR_URL', env.EDITOR_URL) ?? (hasDevDefaults({ seedDev, localRepo }) ? 'http://localhost:5180' : undefined),
         session: sessionLimits(env),
+        signIn: localRepo ? PASSWORD_ONLY : signInMethods(env, seedDev),
         trustedProxies: proxies(env.TRUSTED_PROXIES),
         auditRetentionDays: integer('AUDIT_RETENTION_DAYS', env.AUDIT_RETENTION_DAYS, 365, 1, 36_500),
         secretsKeys: keys(env.SECRETS_KEYS),
