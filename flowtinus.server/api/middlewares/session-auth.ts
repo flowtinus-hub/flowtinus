@@ -47,6 +47,6 @@ export const sessionAuth = (server: Pick<UseCaseContext, 'db' | 'keyring' | 'git
             return c.json({ error: { code: 'another-user', message: 'Another user signed in in this browser.' } }, 401);
         }
 
-        c.set('useCase', contextOf(identity, server));
+        c.set('useCase', contextOf(identity, { ...server, client: c.get('client') }));
         await next();
     });

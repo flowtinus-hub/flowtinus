@@ -3,6 +3,9 @@ import { SegmentedControl } from '@/components/segmented-control';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
+export const FILTER_SELECT =
+    'h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-input/30';
+
 type Props<K extends string> = {
     /** e.g. "Search connections" */
     searchLabel: string;

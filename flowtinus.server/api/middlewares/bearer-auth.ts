@@ -27,7 +27,7 @@ export const bearerAuth = (db: Database, keyring?: Keyring, git?: GitOptions) =>
         }
 
         // no workspace yet: each MCP call names the one it acts in (features/mcp/workspace-of-call.ts)
-        c.set('useCase', contextOf(owner, { db, keyring, git }));
+        c.set('useCase', contextOf(owner, { db, keyring, git, client: c.get('client') }));
         c.set('scopes', owner.scopes);
         c.set('runScope', owner.runScope);
         await next();

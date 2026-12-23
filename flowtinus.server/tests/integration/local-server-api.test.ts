@@ -1,4 +1,4 @@
-import { postSignIn, signedIn } from '../helpers/signed-in';
+import { postSetup, postSignIn, signedIn } from '../helpers/signed-in';
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -214,6 +214,19 @@ describe('a local server: LOCAL reported, the git section read-only, and what be
             }
             const body = JSON.stringify({ name: 'agent', scopes: ['flows:read'] });
             expect((await local.request('/tokens', { method: 'POST', headers, body })).status).toBe(201);
+        });
+
+        test('has no setup and no audit, though its caller is a server admin', async () => {
+            const origin = 'http://localhost:5180';
+            const fields = { code: 'any', name: 'Root', email: 'root@example.com', password: 'correct horse battery' };
+            for (const answer of [
+                await local.request('/auth/setup'),
+                await postSetup(local, fields, { origin }),
+                await local.request('/admin/audit'),
+            ]) {
+                expect(answer.status).toBe(409);
+                expect(((await answer.json()) as any).error.message).toContain('This is a local server');
+            }
         });
 
         test('comes by a local name, on any port', async () => {

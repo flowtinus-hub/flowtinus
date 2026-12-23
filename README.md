@@ -43,6 +43,21 @@ docker compose --profile server up -d --build         # after code changes: rebu
 bun run editor                                        # the editor, :5180
 ```
 
+## The first server admin
+
+A server without `SEED_DEV` starts with nobody in it. Make a setup code on the server, then open `/setup` in the editor
+and type it with your name, email and a password:
+
+```sh
+bun run setup-code                                                      # reads flowtinus.server/.env
+docker compose exec server bun flowtinus.server/api/setup-code-cli.ts   # the server in Docker
+```
+
+The code is valid for 1 hour and works once; a new one voids it. No code is made once the server has had a server admin.
+
+Server admins read who signed in and who changed what at `/admin/audit`. The server removes the events older than
+`AUDIT_RETENTION_DAYS` (365 by default). A local server has neither page.
+
 ## Supervisors in Kubernetes (optional)
 
 Each Deployment is a pool of supervisors with its own workers, tags and color; every pod shows on the Workers page,

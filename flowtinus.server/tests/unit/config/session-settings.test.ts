@@ -14,6 +14,14 @@ describe('SESSION_IDLE_DAYS and SESSION_MAX_DAYS', () => {
     });
 });
 
+test('AUDIT_RETENTION_DAYS: 365 by default, a day at least, 100 years at most', () => {
+    const days = (AUDIT_RETENTION_DAYS?: string) => readAppSettings({ AUDIT_RETENTION_DAYS }).auditRetentionDays;
+    expect([days(), days('90'), days('36500')]).toEqual([365, 90, 36_500]);
+    for (const refused of ['0', '36501', '1e300']) {
+        expect(() => days(refused), refused).toThrow('AUDIT_RETENTION_DAYS');
+    }
+});
+
 describe('TRUSTED_PROXIES', () => {
     const proxies = (TRUSTED_PROXIES?: string) => readAppSettings({ TRUSTED_PROXIES }).trustedProxies;
 

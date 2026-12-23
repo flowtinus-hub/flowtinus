@@ -6,8 +6,10 @@ import type { AppEnv } from './app-env';
 import { accessLog } from './middlewares/access-log';
 import { localCallersOnly } from './middlewares/local-server';
 import { ownOriginOnWrites } from './middlewares/own-origin';
+import { requestClient } from './middlewares/request-client';
 import { sessionAuth } from './middlewares/session-auth';
 import { recentAuthentication } from './middlewares/recent-authentication';
+import { adminRoutes } from './routes/admin.routes';
 import { authRoutes } from './routes/auth.routes';
 import { sessionRoutes } from './routes/session.routes';
 import { SESSION_LIMITS, type SessionConfig, type SessionLimits } from '#shared/config/session-limits';
@@ -57,6 +59,7 @@ export function createApp(db: Database, environment: string, keyring?: Keyring, 
     if (isLocalServer(gitConfig)) {
         app.use('*', localCallersOnly());
     }
+    app.use('*', requestClient(proxyList(trustedProxies)));
 
     // a webhook's address, called by other systems: outside the editor's api (no user), its token says who may call
     app.all('/wh/:id', async c => {
@@ -97,7 +100,7 @@ export function createApp(db: Database, environment: string, keyring?: Keyring, 
     if (!local) {
         app.use('*', ownOriginOnWrites(mcp.editorUrl));
     }
-    const sessions: SessionConfig = { limits: session, proxies: proxyList(trustedProxies), now };
+    const sessions: SessionConfig = { limits: session, now };
     app.route('/auth', authRoutes(db, { ...sessions, local }));
     app.use('*', sessionAuth({ db, keyring, git: gitConfig }, sessions));
     const recent = recentAuthentication(now, local);
@@ -109,6 +112,7 @@ export function createApp(db: Database, environment: string, keyring?: Keyring, 
     );
     app.route('/runs', runsRoutes(streamCheckMs));
     app.route('/tokens', tokensRoutes(recent));
+    app.route('/admin', adminRoutes(local));
     app.get('/workers', async c => toHttpResult(c, await new ListSupervisorsHandler(environment).handle({}, c.get('useCase'))));
     // the same, live (SSE): "workers" with all of it when it opens and whenever it changes (looked at every WORKERS_CHECK_MS;
     // the supervisors' heartbeats change it every few seconds, so it also says the stream is alive)

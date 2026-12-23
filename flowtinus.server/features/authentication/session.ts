@@ -1,24 +1,29 @@
+import { recordIdentityEvent } from '#features/audit/identity-events';
 import type { SessionLimits } from '#shared/config/session-limits';
 import type { Database } from '#shared/database/database';
+import type { RequestContext } from '#shared/use-cases/use-case-context';
 import type { Identity } from './identity';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const USER_AGENT_MAX = 500;
 
 const hashOf = (value: string) => new Bun.CryptoHasher('sha256').update(value).digest('hex');
 
 const daysBefore = (now: Date, days: number) => new Date(now.getTime() - days * DAY_MS);
 const oldestAlive = (limits: SessionLimits, now: Date) => [daysBefore(now, limits.idleDays), daysBefore(now, limits.maxDays)];
 
-export type NewSession = Identity & { method: string; authenticatedAt: Date; userAgent?: string };
+export type NewSession = Identity & { method: string; authenticatedAt: Date };
 export type SessionIdentity = Identity & { sessionId: string; authenticatedAt: Date };
 
-export async function openSession(db: Database, { userId, method, authenticatedAt, userAgent }: NewSession, now: Date): Promise<string> {
+export async function openSession(
+    db: Database,
+    { userId, method, authenticatedAt }: NewSession,
+    { client, now }: RequestContext,
+): Promise<string> {
     const value = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
     await db.query(
         `INSERT INTO sessions (id, user_id, token_hash, method, authenticated_at, created_at, last_used_at, user_agent)
          VALUES ($1, $2, $3, $4, $5, $6, $6, $7)`,
-        [crypto.randomUUID(), userId, hashOf(value), method, authenticatedAt, now, userAgent?.slice(0, USER_AGENT_MAX) ?? null],
+        [crypto.randomUUID(), userId, hashOf(value), method, authenticatedAt, now, client.browser],
     );
     return value;
 }
@@ -75,13 +80,28 @@ export async function listSessions(
     }));
 }
 
-export async function endSessions(db: Database, userId: string, which: { only: string } | { except: string }): Promise<number> {
+export async function endSessions(
+    db: Database,
+    userId: string,
+    which: { only: string } | { except: string },
+    request: RequestContext,
+): Promise<number> {
     const [condition, id] = 'only' in which ? ['id = $2', which.only] : ['id <> $2', which.except];
-    return (await db.query(`DELETE FROM sessions WHERE user_id = $1 AND ${condition} RETURNING id`, [userId, id])).length;
+    return db.transaction(async tx => {
+        const ended = await tx.query(`DELETE FROM sessions WHERE user_id = $1 AND ${condition} RETURNING id`, [userId, id]);
+        for (const _ of ended) {
+            await recordSessionEnded(tx, { of: userId, by: userId }, request);
+        }
+        return ended.length;
+    });
 }
 
-export async function endSession(db: Database, value: string): Promise<void> {
-    await db.query('DELETE FROM sessions WHERE token_hash = $1', [hashOf(value)]);
+export const recordSessionEnded = (db: Database, { of, by }: { of: string; by: string }, { client, now }: RequestContext) =>
+    recordIdentityEvent(db, { action: 'session-ended', actor: { userId: by }, target: { type: 'user', id: of }, client, at: now });
+
+export async function endSession(db: Database, value: string): Promise<Identity | null> {
+    const [row] = await db.query<{ user_id: string }>('DELETE FROM sessions WHERE token_hash = $1 RETURNING user_id', [hashOf(value)]);
+    return row ? { userId: row.user_id } : null;
 }
 
 export async function dropExpiredSessions(db: Database, limits: SessionLimits, now: Date): Promise<void> {

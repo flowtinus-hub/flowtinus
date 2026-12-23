@@ -1,25 +1,32 @@
 import type { Database } from '#shared/database/database';
-import { PasswordAdapter, type PasswordProof } from './password';
-import { markAuthenticated, openSession, type SessionIdentity } from './session';
-import { forgiveAttempts, takeAttempt, type SignInFrom } from './sign-in-attempts';
+import type { RequestContext } from '#shared/use-cases/use-case-context';
+import { PASSWORD_METHOD, PasswordAdapter, type PasswordProof } from './password';
+import { markAuthenticated, type SessionIdentity } from './session';
+import { recordFailedSignIn, recordWaits, signIn } from './sign-in';
+import { forgiveAttempts, takeAttempt, type Counted } from './sign-in-attempts';
 
+type Credentials = { email: string; password: string };
 type TooSoon = { allowed: false; waitSeconds: number };
 
+/** `waits`: those a wrong password starts, for the caller to record */
 async function provePassword(
     db: Database,
-    { email, password, address }: SignInFrom & { password: string },
-    now: () => Date,
-): Promise<TooSoon | { allowed: true; proof: PasswordProof | null }> {
-    const attempt = await takeAttempt(db, { email, address }, now());
+    credentials: Credentials,
+    request: RequestContext,
+): Promise<TooSoon | { allowed: true; proof: PasswordProof | null; waits: Counted[] }> {
+    const from = { email: credentials.email, address: request.client.address };
+    const attempt = await takeAttempt(db, from, request.now);
     if (!attempt.allowed) {
+        await recordWaits(db, from.email, attempt.starts, request);
         return attempt;
     }
 
-    const proof = await new PasswordAdapter(db, now).prove({ email, password });
-    if (proof) {
-        await forgiveAttempts(db, { email, address });
+    const proof = await new PasswordAdapter(db, () => request.now).prove(credentials);
+    if (!proof) {
+        return { allowed: true, proof, waits: attempt.starts };
     }
-    return { allowed: true, proof };
+    await forgiveAttempts(db, from);
+    return { allowed: true, proof, waits: [] };
 }
 
 /** null: the password proved was changed meanwhile */
@@ -32,38 +39,46 @@ async function whilePasswordStands<T>(db: Database, { who, hash }: PasswordProof
     });
 }
 
-export type PasswordSignIn = SignInFrom & { password: string; userAgent?: string };
-
 export async function signInWithPassword(
     db: Database,
-    { userAgent, ...credentials }: PasswordSignIn,
-    now: () => Date,
+    credentials: Credentials,
+    before: string | undefined,
+    request: RequestContext,
 ): Promise<TooSoon | { allowed: true; opened: { userId: string; value: string } | null }> {
-    const attempt = await provePassword(db, credentials, now);
-    if (!attempt.allowed || !attempt.proof) {
-        return attempt.allowed ? { allowed: true, opened: null } : attempt;
+    const attempt = await provePassword(db, credentials, request);
+    if (!attempt.allowed) {
+        return attempt;
     }
 
-    const { who, authenticatedAt } = attempt.proof;
-    const session = { userId: who.userId, method: 'password', authenticatedAt, userAgent };
-    const value = await whilePasswordStands(db, attempt.proof, tx => openSession(tx, session, now()));
-    return { allowed: true, opened: value === null ? null : { userId: who.userId, value } };
+    const { proof, waits } = attempt;
+    if (proof) {
+        const { userId } = proof.who;
+        const session = { userId, method: PASSWORD_METHOD, authenticatedAt: proof.authenticatedAt };
+        const value = await whilePasswordStands(db, proof, tx => signIn(tx, session, before, request));
+        if (value !== null) {
+            return { allowed: true, opened: { userId, value } };
+        }
+    }
+    await recordFailedSignIn(db, credentials.email, waits, request);
+    return { allowed: true, opened: null };
 }
 
 export async function reauthenticateWithPassword(
     db: Database,
     { userId, sessionId }: SessionIdentity,
-    { password, address }: { password: string; address: string | null },
-    now: () => Date,
+    password: string,
+    request: RequestContext,
 ): Promise<TooSoon | { allowed: true; result: 'authenticated' | 'wrong-password' | 'session-over' }> {
     const [user] = await db.query<{ email: string }>('SELECT email FROM users WHERE id = $1', [userId]);
-    const attempt = await provePassword(db, { email: user!.email, password, address }, now);
+    const { email } = user!;
+    const attempt = await provePassword(db, { email, password }, request);
     if (!attempt.allowed) {
         return attempt;
     }
 
-    const { proof } = attempt;
+    const { proof, waits } = attempt;
     if (proof?.who.userId !== userId) {
+        await recordWaits(db, email, waits, request);
         return { allowed: true, result: 'wrong-password' };
     }
     const marked = await whilePasswordStands(db, proof, tx => markAuthenticated(tx, sessionId, proof.authenticatedAt));

@@ -3,9 +3,10 @@ import { MonitorSmartphone } from 'lucide-react';
 import { ConfirmDialog, type ConfirmTarget } from '@/components/confirm-dialog';
 import { ResourceView } from '@/components/resource-view';
 import { Button } from '@/components/ui/button';
-import { browserOf, methodName, type UserSession } from '@/data/sessions/session';
+import { methodName, type UserSession } from '@/data/sessions/session';
 import { endOtherSessions, endSession } from '@/data/sessions/sessions-api';
 import type { useResource } from '@/data/use-resource';
+import { browserName } from '@/lib/browser-name';
 import { formatDateTime } from '@/lib/format';
 import { relativeTime } from '@/lib/relative-time';
 
@@ -14,7 +15,7 @@ export function SessionList({ sessions }: { sessions: ReturnType<typeof useResou
     const end = (session: UserSession) =>
         setConfirm({
             title: 'End this session?',
-            description: `${browserOf(session.userAgent)} is signed out within seconds. What is not saved there may be lost.`,
+            description: `${browserName(session.userAgent)} is signed out within seconds. What is not saved there may be lost.`,
             confirmLabel: 'End session',
             busyLabel: 'Ending...',
             destructive: true,
@@ -59,7 +60,7 @@ export function SessionList({ sessions }: { sessions: ReturnType<typeof useResou
 }
 
 function SessionRow({ session, onEnd }: { session: UserSession; onEnd: () => void }) {
-    const browser = browserOf(session.userAgent);
+    const browser = browserName(session.userAgent);
     return (
         <li className="flex items-center gap-3 px-4 py-3">
             <MonitorSmartphone className="size-5 shrink-0 text-muted-foreground" />

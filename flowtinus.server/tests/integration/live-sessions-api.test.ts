@@ -248,7 +248,7 @@ describe('live sessions and reauthentication', () => {
 
         test('one the rules refuse changes nothing and ends no session', async () => {
             const [mine, other] = [await session(), await session()];
-            for (const password of ['too short', 'x'.repeat(129), '123456789123456789']) {
+            for (const password of ['too short', 'x'.repeat(129), '123456789123456789', 'a NUL \0 in the middle']) {
                 const refused = await changePassword(mine, password);
                 expect(refused.status, password).toBe(400);
                 expect(refused.body.error.fields.password).toBeString();

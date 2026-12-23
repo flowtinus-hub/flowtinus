@@ -6,6 +6,7 @@ import { openDatabaseOrExit } from '../shared/database/open-or-exit';
 import { seedDev, seedLocal } from '../shared/database/seed-dev';
 import { createLogger } from '../shared/logging/logger';
 import { processName } from '../shared/runtime/container-name';
+import { startAuditRetention } from '../features/audit/retention';
 import { followRunEvents } from '../features/runs/run-events';
 import { createApp } from './app';
 
@@ -28,6 +29,8 @@ const app = createApp(db, config.environment, keyring, logger, {
     trustedProxies: config.trustedProxies,
     git: { allowFileUrls: config.seedDev, clonesDir: config.gitClonesDir, localRepo: config.localRepo },
 });
+
+startAuditRetention(db, config.auditRetentionDays, logger);
 
 // the environments' branches are fetched on their interval, in the server only (never the supervisors); a local server
 // has no remote: it scans its clone instead

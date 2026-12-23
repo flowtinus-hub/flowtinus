@@ -3,6 +3,8 @@ import type { Database } from '#shared/database/database';
 import { fail, success, type UseCaseResult } from '#shared/use-cases/use-case-result';
 import type { Identity, IdentityProof, SignInAdapter } from './identity';
 
+export const PASSWORD_METHOD = 'password';
+
 const MIN = 15;
 const MAX = 128;
 
@@ -47,7 +49,7 @@ let unknownUserHash: Promise<string> | undefined;
 export type PasswordProof = IdentityProof & { who: Identity; hash: string };
 
 export class PasswordAdapter implements SignInAdapter<{ email: string; password: string }> {
-    readonly method = 'password';
+    readonly method = PASSWORD_METHOD;
 
     constructor(
         private readonly db: Database,

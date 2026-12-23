@@ -96,6 +96,11 @@ describe('sign in with an email and a password', () => {
         }
     });
 
+    test('a text no database takes is refused, not an error', async () => {
+        expect((await signIn('ana\0@example.com')).status).toBe(400);
+        expect((await signIn('ana@example.com', 'not her\0password')).status).toBe(400);
+    });
+
     test('an unknown email takes as long as a wrong password', async () => {
         const time = async (email: string) => {
             const times: number[] = [];

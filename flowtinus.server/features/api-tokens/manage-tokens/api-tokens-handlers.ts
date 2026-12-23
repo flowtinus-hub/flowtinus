@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { recordIdentityEvent } from '#features/audit/identity-events';
 import type { Database } from '#shared/database/database';
 import type { UseCaseContext } from '#shared/use-cases/use-case-context';
 import type { UseCaseHandler } from '#shared/use-cases/use-case-handler';
@@ -165,6 +166,9 @@ export class ListApiTokensHandler implements UseCaseHandler<ApiTokenList> {
     }
 }
 
+const recordTokenEvent = (db: Database, ctx: UseCaseContext, action: 'token-created' | 'token-revoked', id: string) =>
+    recordIdentityEvent(db, { action, actor: { userId: ctx.userId }, target: { type: 'token', id }, client: ctx.client });
+
 export class CreateApiTokenHandler implements UseCaseHandler<ApiTokenView & { token: string }> {
     async handle(input: unknown, ctx: UseCaseContext): Promise<UseCaseResult<ApiTokenView & { token: string }>> {
         const parsed = validate(CreateApiTokenCommand, input);
@@ -184,13 +188,17 @@ export class CreateApiTokenHandler implements UseCaseHandler<ApiTokenView & { to
         }
 
         const { token } = newApiToken();
-        const id = await insertApiToken(ctx.db, {
-            userId: ctx.userId,
-            name,
-            token,
-            scopes,
-            runScope: runScope ?? null,
-            expiresAt: expiresInDays ? new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000) : null,
+        const id = await ctx.db.transaction(async tx => {
+            const made = await insertApiToken(tx, {
+                userId: ctx.userId,
+                name,
+                token,
+                scopes,
+                runScope: runScope ?? null,
+                expiresAt: expiresInDays ? new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000) : null,
+            });
+            await recordTokenEvent(tx, ctx, 'token-created', made);
+            return made;
         });
         const [row] = await ctx.db.query<Row>(`SELECT ${COLUMNS} FROM api_tokens WHERE id = $1`, [id]);
         const [view] = await tokenViews(ctx.db, ctx.userId, [row!]);
@@ -205,10 +213,16 @@ export class RevokeApiTokenHandler implements UseCaseHandler<{ id: string }> {
             return parsed;
         }
 
-        const [row] = await ctx.db.query<{ id: string }>(
-            'UPDATE api_tokens SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING id',
-            [parsed.value.id, ctx.userId],
-        );
+        const row = await ctx.db.transaction(async tx => {
+            const [revoked] = await tx.query<{ id: string }>(
+                'UPDATE api_tokens SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING id',
+                [parsed.value.id, ctx.userId],
+            );
+            if (revoked) {
+                await recordTokenEvent(tx, ctx, 'token-revoked', revoked.id);
+            }
+            return revoked;
+        });
         return row ? success({ id: row.id }) : fail('not-found', 'Token not found.');
     }
 }

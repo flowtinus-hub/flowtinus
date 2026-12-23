@@ -1,5 +1,6 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { PasswordAdapter } from '#features/authentication/password';
+import { isSetupOpen } from '#features/authentication/setup';
 import { DEV_WORKSPACE_ID, SEEDED_ADMIN, seedDev } from '#shared/database/seed-dev';
 import { ANA, insertMember, insertWorkspace } from '../helpers/workspaces';
 import { openDatabase } from '../../shared/database/database';
@@ -21,6 +22,7 @@ describe('database', () => {
             expect(tables.map(t => t.table_name).sort()).toEqual(
                 [
                     'api_tokens',
+                    'audit_events',
                     'connections',
                     'deployment_history',
                     'deployed_scripts',
@@ -49,6 +51,7 @@ describe('database', () => {
                     'user_passwords',
                     'working_copy',
                     'secrets',
+                    'server_setup',
                     'supervisors',
                     'test_runs',
                     'user_branches',
@@ -103,6 +106,22 @@ describe('database', () => {
                 password: SEEDED_ADMIN.password,
             });
             expect(proof?.who).toEqual({ userId: SEEDED_ADMIN.id });
+        } finally {
+            await db.close();
+        }
+    });
+
+    test('a database from before the setup that has a server admin is already set up, its users kept', async () => {
+        const db = await openDatabase('memory://');
+        try {
+            await db.exec('DROP TABLE audit_events, server_setup; DROP FUNCTION server_setup_done CASCADE');
+            await db.query("DELETE FROM schema_migrations WHERE name = '24_audit_and_setup.sql'");
+            await seedDev(db);
+            const users = await db.query('SELECT * FROM users ORDER BY id');
+
+            expect(await migrate(db)).toEqual(['24_audit_and_setup.sql']);
+            expect(await db.query('SELECT * FROM users ORDER BY id')).toEqual(users);
+            expect(await isSetupOpen(db)).toBe(false);
         } finally {
             await db.close();
         }

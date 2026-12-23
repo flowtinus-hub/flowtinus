@@ -4,21 +4,32 @@ import { createApp } from '../../api/app';
 const ORIGIN = 'http://localhost';
 const PASSWORD = 'a password of the tests';
 
-export const postSignIn = (
-    app: ReturnType<typeof createApp>,
-    credentials: { email: string; password: string },
-    headers: Record<string, string> = {},
-    address?: string,
-) =>
+type App = ReturnType<typeof createApp>;
+
+const post = (app: App, path: string, body: Record<string, string>, headers: Record<string, string>, address?: string) =>
     app.request(
-        '/auth/password',
+        path,
         {
             method: 'POST',
             headers: { origin: ORIGIN, 'content-type': 'application/json', ...headers },
-            body: JSON.stringify(credentials),
+            body: JSON.stringify(body),
         },
         address ? { requestIP: () => ({ address, family: 'IPv4', port: 1 }) } : undefined,
     );
+
+export const postSignIn = (
+    app: App,
+    credentials: { email: string; password: string },
+    headers: Record<string, string> = {},
+    address?: string,
+) => post(app, '/auth/password', credentials, headers, address);
+
+export const postSetup = (
+    app: App,
+    fields: { code: string; name: string; email: string; password: string },
+    headers: Record<string, string> = {},
+    address?: string,
+) => post(app, '/auth/setup', fields, headers, address);
 
 export const cookieOf = (answer: Response) => answer.headers.get('set-cookie')?.split(';')[0] ?? '';
 

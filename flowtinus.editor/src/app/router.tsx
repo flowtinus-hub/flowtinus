@@ -16,7 +16,9 @@ import { WorkspaceSettingsPage } from '@/pages/workspaces/workspace-settings-pag
 import { EnvironmentsPage } from '@/pages/environments/environments-page';
 import { WorkspacesPage } from '@/pages/workspaces/workspaces-page';
 import { SignInPage } from '@/pages/sign-in/sign-in-page';
-import { SIGN_IN_PATH } from './paths';
+import { SetupPage } from '@/pages/setup/setup-page';
+import { AuditPage } from '@/pages/audit/audit-page';
+import { AUDIT_PATH, SETUP_PATH, SIGN_IN_PATH } from './paths';
 import { HomeRedirect, WorkspaceScope } from './workspace-scope';
 
 /**
@@ -55,6 +57,7 @@ const pages: RouteObject[] = [
             { path: 'workers', element: <WorkersPage /> },
             { path: 'tokens', element: <TokensPage /> },
             { path: 'profile', element: <ProfilePage /> },
+            { path: AUDIT_PATH, element: <AuditPage /> },
         ],
     },
     {
@@ -66,5 +69,6 @@ const pages: RouteObject[] = [
 
 export const router = createBrowserRouter([
     { path: SIGN_IN_PATH, element: <SignInPage isPage={pathname => matchRoutes(pages, pathname) !== null} /> },
+    { path: SETUP_PATH, element: <SetupPage /> },
     { element: <SignedIn />, children: pages },
 ]);

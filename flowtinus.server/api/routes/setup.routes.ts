@@ -1,0 +1,40 @@
+import { Hono } from 'hono';
+import { PASSWORD_METHOD } from '#features/authentication/password';
+import { isSetupOpen, SetupCommand, setUpServer } from '#features/authentication/setup';
+import { recordWaits, signIn } from '#features/authentication/sign-in';
+import { takeAddressAttempt } from '#features/authentication/sign-in-attempts';
+import { toHttpError } from '#shared/use-cases/to-http-result';
+import { validate } from '#shared/use-cases/validate';
+import type { SessionConfig } from '#shared/config/session-limits';
+import type { Database } from '#shared/database/database';
+import type { AppEnv } from '../app-env';
+import { readSessionCookie, writeSessionCookie } from '../middlewares/session-auth';
+import { jsonBody } from './request-input';
+import { tooManyAttempts } from './too-many-attempts';
+
+export function setupRoutes(db: Database, { limits, now }: SessionConfig) {
+    return new Hono<AppEnv>()
+        .get('/', async c => c.json({ open: await isSetupOpen(db) }))
+        .post('/', async c => {
+            const parsed = validate(SetupCommand, await jsonBody(c));
+            if (!parsed.ok) {
+                return toHttpError(c, parsed.error);
+            }
+
+            const request = { client: c.get('client'), now: now() };
+            const attempt = await takeAddressAttempt(db, request.client.address, request.now);
+            await recordWaits(db, null, attempt.starts, request);
+            if (!attempt.allowed) {
+                return tooManyAttempts(c, attempt.waitSeconds);
+            }
+
+            const made = await setUpServer(db, parsed.value, request);
+            if (!made.ok) {
+                return toHttpError(c, made.error);
+            }
+
+            const session = { ...made.value, method: PASSWORD_METHOD, authenticatedAt: request.now };
+            writeSessionCookie(c, await signIn(db, session, readSessionCookie(c), request), limits);
+            return c.json(made.value, 201);
+        });
+}

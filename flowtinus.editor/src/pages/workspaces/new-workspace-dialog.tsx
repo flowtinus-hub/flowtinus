@@ -16,7 +16,7 @@ type Props = { open: boolean; onOpenChange: (open: boolean) => void };
 const FieldError = ({ message }: { message?: string }) => (message ? <p className="text-sm text-destructive">{message}</p> : null);
 
 /**
- * A new workspace (only an admin of the environment sees this): its name and its ID, the handle of its addresses
+ * A new workspace (only a server admin sees this): its name and its ID, the handle of its addresses
  * (/w/<id>/...), suggested from the name while it is not typed, and never changed after. Its creator becomes its admin.
  */
 export function NewWorkspaceDialog({ open, onOpenChange }: Props) {
