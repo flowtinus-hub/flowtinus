@@ -224,6 +224,14 @@ _Avoid_: Account, user (that is the person)
 Who an identity provider says a person is, linked to one user of the server at most. The same external identity may be linked to a user on each of several servers.
 _Avoid_: Account, social login, provider user
 
+**Linking**:
+Making an external identity one of the ways a user signs in: by hand from the profile, by an invitation or an access recovery, or by email where the server allows it for that identity provider. Unlinking takes it away.
+_Avoid_: Connecting (that is for connections), merging, associating
+
+**Provisioning**:
+Making a user, with no workspace and no privilege, for someone the server does not know who signs in through an identity provider. Each provider allows it or not.
+_Avoid_: Sign-up, registration, invitation (a server admin makes that one)
+
 **Sign-in method**:
 One way a server lets people prove who they are: a password, or one identity provider. A server has one or more, and a user may use several.
 _Avoid_: Provider (alone), login type, strategy

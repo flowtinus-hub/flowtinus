@@ -3,9 +3,10 @@ import { useMe } from '@/data/workspaces/use-workspace';
 import { listSessions } from '@/data/sessions/sessions-api';
 import { getOwnMethods, useSignInMethods } from '@/data/sessions/sign-in-methods';
 import { useResource } from '@/data/use-resource';
+import type { ApiResult } from '@/lib/api';
 import { useHasSignIn } from '@/lib/server-connection';
-import { KeyRound } from 'lucide-react';
 import { ChangePasswordForm } from './change-password-form';
+import { IdentityList } from './identity-list';
 import { NameForm } from './name-form';
 import { PhotoField } from './photo-field';
 import { SessionList } from './session-list';
@@ -40,24 +41,34 @@ export function ProfilePage() {
 function SignInSections({ email }: { email: string }) {
     const sessions = useResource('sessions', listSessions);
     const { state: methods } = useSignInMethods();
-    const { state: own } = useResource('own-methods', getOwnMethods);
+    const own = useResource('own-methods', getOwnMethods);
+    const unlink = async (change: Promise<ApiResult<unknown>>) => {
+        const result = await own.run(change);
+        if (result.ok) {
+            void sessions.reload();
+        }
+        return result;
+    };
+    const changePassword = async (change: Promise<ApiResult<unknown>>) => {
+        const result = await sessions.run(change);
+        if (result.ok) {
+            void own.reload();
+        }
+        return result;
+    };
     return (
         <>
             <Section title="Sign-in methods">
-                {own.status === 'ready' && own.value.providers.length > 0 && (
-                    <ul className="divide-y overflow-hidden rounded-lg border">
-                        {own.value.providers.map(({ id, name }) => (
-                            <li key={id} className="flex items-center gap-3 px-4 py-3 text-sm">
-                                <KeyRound className="size-5 shrink-0 text-muted-foreground" />
-                                <span className="font-medium">{name}</span>
-                            </li>
-                        ))}
-                    </ul>
+                {own.state.status === 'ready' && methods.status === 'ready' && (
+                    <IdentityList
+                        own={own.state.value}
+                        providers={methods.value.providers}
+                        onLinked={() => void own.reload()}
+                        onUnlink={unlink}
+                    />
                 )}
-                {own.status === 'error' && <p className="text-sm text-destructive">{own.error.message}</p>}
-                {methods.status === 'ready' && methods.value.password && (
-                    <ChangePasswordForm email={email} onChange={change => sessions.run(change)} />
-                )}
+                {own.state.status === 'error' && <p className="text-sm text-destructive">{own.state.error.message}</p>}
+                {methods.status === 'ready' && methods.value.password && <ChangePasswordForm email={email} onChange={changePassword} />}
             </Section>
             <Section title="Sessions">
                 <SessionList sessions={sessions} />

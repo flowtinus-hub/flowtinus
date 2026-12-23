@@ -11,6 +11,7 @@ import { ScriptsPage } from '@/pages/project-scripts/scripts-page';
 import { SecretsPage } from '@/pages/workspace-secrets/secrets-page';
 import { WorkersPage } from '@/pages/workers/workers-page';
 import { TokensPage } from '@/pages/tokens/tokens-page';
+import { ProviderReturnPage } from '@/pages/provider-return/provider-return-page';
 import { ProfilePage } from '@/pages/profile/profile-page';
 import { WorkspaceSettingsPage } from '@/pages/workspaces/workspace-settings-page';
 import { EnvironmentsPage } from '@/pages/environments/environments-page';
@@ -21,7 +22,8 @@ import { AuditPage } from '@/pages/audit/audit-page';
 import { InvitePage, RecoverPage } from '@/pages/link/link-pages';
 import { ServerWorkspacesPage } from '@/pages/server-workspaces/server-workspaces-page';
 import { UsersPage } from '@/pages/users/users-page';
-import { AUDIT_PATH, INVITE_PATH, RECOVER_PATH, SERVER_WORKSPACES_PATH, SETUP_PATH, SIGN_IN_PATH, USERS_PATH } from './paths';
+import { AUDIT_PATH, INVITE_PATH, PROVIDER_RETURN_PATH, RECOVER_PATH, SERVER_WORKSPACES_PATH, SETUP_PATH, SIGN_IN_PATH, USERS_PATH } from './paths';
+import type { IsPage } from './page-after';
 import { HomeRedirect, WorkspaceScope } from './workspace-scope';
 
 /**
@@ -72,10 +74,13 @@ const pages: RouteObject[] = [
     },
 ];
 
+const isPage: IsPage = pathname => matchRoutes(pages, pathname) !== null;
+
 export const router = createBrowserRouter([
-    { path: SIGN_IN_PATH, element: <SignInPage isPage={pathname => matchRoutes(pages, pathname) !== null} /> },
+    { path: SIGN_IN_PATH, element: <SignInPage isPage={isPage} /> },
     { path: SETUP_PATH, element: <SetupPage /> },
     { path: INVITE_PATH, element: <InvitePage /> },
     { path: RECOVER_PATH, element: <RecoverPage /> },
+    { path: PROVIDER_RETURN_PATH, element: <ProviderReturnPage isPage={isPage} /> },
     { element: <SignedIn />, children: pages },
 ]);

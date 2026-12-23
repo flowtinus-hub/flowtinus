@@ -27,6 +27,9 @@ OIDC_PROVIDERS='[{"id":"company","name":"The company","issuer":"https://id.examp
 | `clientId`                             | required |                                                                                               |
 | `clientSecret`                         | optional | leave it out for a public client                                                              |
 | `trustEmailWhenUnverifiedClaimMissing` | `false`  | see "The email"                                                                               |
+| `linkByEmail`                          | `false`  | see "People the server does not know yet"                                                     |
+| `provision`                            | `false`  | see "People the server does not know yet"                                                     |
+| `provisionDomains`                     | optional | with `provision`: a list of domains, such as `["example.com"]`                                |
 
 At the provider, register a web client with the Authorization Code flow, and this return address:
 
@@ -42,6 +45,16 @@ an email, deactivating someone...), its ID token must also say when the person a
 be less than 10 minutes ago. Keycloak says it always; others only when configured to. Without it the person signs in as
 usual, and those actions are refused to them.
 
+**To confirm who one is** when the last authentication is older than that, Flowtinus sends the person to the provider again,
+in a window of its own, and asks for a new sign-in (`prompt=login` and `max_age=0`). It is accepted when:
+
+- the identity is one linked to that user;
+- `auth_time` is there, and says that the person authenticated after they were sent. The clocks of the two servers may be 30
+  seconds apart, no more: keep both synchronized.
+
+A provider that goes on with the session it had, or that leaves `auth_time` out, is refused, and the person is told why; they
+may use another of their ways to sign in. Their session stays as it was.
+
 ## The email
 
 A person already linked signs in by the issuer and its `sub`, whatever the provider says of their email. The email only
@@ -54,6 +67,34 @@ matters to finish an invitation: the provider must say the email invited, and th
 
 When a person's email at the provider is not the one invited, a server admin fills it in at `/admin/users` (**Email at a
 provider**). That voids the link and makes another; the person's email in Flowtinus stays the one invited.
+
+## Linking an identity
+
+Someone signed in links and unlinks identities at `/profile`, after confirming who they are. An identity is of one user at
+most, and nobody unlinks the last way they have to sign in to the server as it is configured. Unlinking an identity ends the
+user's other sessions opened through its provider; the one they are using goes on.
+
+## People the server does not know yet
+
+An identity nobody has is refused, unless its provider has one of these settings. Both are off by default, are independent of
+each other and of `trustEmailWhenUnverifiedClaimMissing`, and need an email proven as above.
+
+- `linkByEmail`: the identity is linked to the active user who has that email now. Use it only with a provider that never
+  gives someone's address to another person: whoever proves the address enters as that user.
+- `provision`: a user is made, with the name and the email the provider says, no workspace and no privilege. With
+  `provisionDomains`, only for emails of those domains, compared whole: `example.com` does not include `sub.example.com`.
+  Without it, anyone who can have an identity at the provider gets a user.
+
+| `linkByEmail` | `provision` | The email of an active user | An email no user has or had |
+| ------------- | ----------- | --------------------------- | --------------------------- |
+| `false`       | `false`     | refused                     | refused                     |
+| `true`        | `false`     | linked                      | refused                     |
+| `false`       | `true`      | refused                     | a user is made              |
+| `true`        | `true`      | linked                      | a user is made              |
+
+An email that a user had before, or that is of an invited or a deactivated user, is always refused: an invited person uses
+their invitation. The person refused is told the same in every case; the reason is in `/admin/audit`. Later sign-ins change
+neither the name nor the email.
 
 ## Changing the methods
 
@@ -91,8 +132,8 @@ The server must run outside Docker (`bun run dev`): inside its container, `local
 OIDC_PROVIDERS='[{"id":"keycloak","name":"Keycloak","issuer":"http://localhost:8181/realms/flowtinus","clientId":"flowtinus","clientSecret":"flowtinus-dev-client"}]'
 ```
 
-The seeded users have a password and no identity linked. Sign in as `dev@example.com`, make an access recovery link for the
-user at `/admin/users`, open it in a private window and continue with Keycloak.
+The seeded users have a password and no identity linked. Sign in as `dev@example.com` and link Keycloak at `/profile`, or add
+`"linkByEmail":true` to the provider and continue with Keycloak.
 
 **OIDC only**: the same, and then `PASSWORD_SIGN_IN=false`. To start from an empty database instead, leave `SEED_DEV` out
 and set `SECRETS_KEYS` and `EDITOR_URL=http://localhost:5180`; then `bun run setup-code` and open `/setup`.

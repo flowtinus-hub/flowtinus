@@ -39,6 +39,8 @@ const provider = (issuer: string, more: Partial<OidcProvider> = {}): OidcProvide
     issuer,
     ...CLIENT,
     trustEmailWhenUnverifiedClaimMissing: false,
+    linkByEmail: false,
+    provision: false,
     ...more,
 });
 
@@ -69,7 +71,7 @@ describe.skipIf(!keycloak)('signing in through a real Keycloak, with the realm o
         return new URL(answer.headers.get('location')!);
     }
 
-    test('sets the server up, signs in again, accepts an invitation and refuses an email not verified', async () => {
+    test('sets the server up, signs in again, accepts an invitation, reauthenticates and refuses an email not verified', async () => {
         const as = async (from: Browser, username: string, password: string, body: Record<string, unknown>) =>
             from.comeBack(await signInThere(await from.startSignIn('keycloak', body), username, password));
         const code = (await makeSetupCode(db, new Date()))!;
@@ -88,7 +90,21 @@ describe.skipIf(!keycloak)('signing in through a real Keycloak, with the realm o
         const invitation = { purpose: 'invitation', token: await invite('editor@example.com') };
         expect(await as(editor, 'editor', 'flowtinus-dev-editor', invitation)).toBe('/');
         expect((await editor.get('/me')).body).toMatchObject({ email: 'editor@example.com' });
-        expect((await editor.post('/tokens', { name: 'agent', scopes: ['flows:read'] })).status).toBe(201);
+        const newToken = async () => (await editor.post('/tokens', { name: 'agent', scopes: ['flows:read'] })).status;
+        expect(await newToken()).toBe(201);
+
+        const stale = () => db.query("UPDATE sessions SET authenticated_at = now() - interval '11 minutes'");
+        const confirm = async (username: string, password: string) => {
+            const { body } = await editor.post('/auth/oidc/keycloak/reauthenticate');
+            return editor.comeBack(await signInThere(body.url, username, password));
+        };
+        await stale();
+        expect(await newToken()).toBe(403);
+        expect(await confirm('dev', 'flowtinus-dev-admin')).toBe('/provider-return?purpose=reauthentication&refused=another-identity');
+        expect(await newToken()).toBe(403);
+        expect(await confirm('editor', 'flowtinus-dev-editor')).toBe('/provider-return?purpose=reauthentication');
+        expect(await newToken()).toBe(201);
+        await again.comeBack(await signInThere(await again.startSignIn('keycloak', { purpose: 'sign-in' }), 'dev', 'flowtinus-dev-admin'));
 
         const unverified = { purpose: 'invitation', token: await invite('unverified@example.com') };
         expect(await as(browser(), 'unverified', 'flowtinus-dev-unverified', unverified)).toBe('/invite?refused=email-unverified');

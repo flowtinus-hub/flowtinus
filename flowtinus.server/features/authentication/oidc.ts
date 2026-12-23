@@ -12,7 +12,7 @@ export const returnPath = (method: string) => `/auth/oidc/${method}/return`;
 /** what the return must match */
 export type OidcChecks = { state: string; nonce: string; codeVerifier: string };
 
-export type OidcAnswer = { query: string; checks: OidcChecks; now: Date };
+export type OidcAnswer = { query: string; checks: OidcChecks };
 
 export type OidcProof = IdentityProof & { who: ExternalIdentity };
 
@@ -67,9 +67,10 @@ export class OidcAdapter implements SignInAdapter<OidcAnswer> {
         this.#returnAddress = new URL(`/api${returnPath(provider.id)}`, editorUrl);
     }
 
-    async start(): Promise<{ url: string; checks: OidcChecks }> {
+    /** `again`: the provider is asked not to go on with the session it has. Only the proof says whether it did */
+    async start({ again = false, statePrefix = '' } = {}): Promise<{ url: string; checks: OidcChecks }> {
         return this.#asking('start', async configuration => {
-            const checks = { state: randomState(), nonce: randomNonce(), codeVerifier: randomPKCECodeVerifier() };
+            const checks = { state: `${statePrefix}${randomState()}`, nonce: randomNonce(), codeVerifier: randomPKCECodeVerifier() };
             const url = buildAuthorizationUrl(configuration, {
                 redirect_uri: this.#returnAddress.href,
                 scope: 'openid email profile',
@@ -77,12 +78,13 @@ export class OidcAdapter implements SignInAdapter<OidcAnswer> {
                 nonce: checks.nonce,
                 code_challenge: await calculatePKCECodeChallenge(checks.codeVerifier),
                 code_challenge_method: 'S256',
+                ...(again ? { prompt: 'login', max_age: '0' } : {}),
             });
             return { url: url.href, checks };
         });
     }
 
-    async prove({ query, checks, now }: OidcAnswer): Promise<OidcProof> {
+    async prove({ query, checks }: OidcAnswer): Promise<OidcProof> {
         return this.#asking('return', async configuration => {
             const returned = new URL(this.#returnAddress);
             returned.search = query;
@@ -111,7 +113,7 @@ export class OidcAdapter implements SignInAdapter<OidcAnswer> {
                 email: Email.safeParse(said.email).data,
                 emailVerified: said.email_verified === undefined ? undefined : isTrue(said.email_verified),
                 name: typeof said.name === 'string' ? said.name : undefined,
-                authenticatedAt: authenticatedAt === undefined ? undefined : new Date(Math.min(authenticatedAt * 1000, now.getTime())),
+                authenticatedAt: authenticatedAt === undefined ? undefined : new Date(authenticatedAt * 1000),
             };
         });
     }
@@ -155,4 +157,14 @@ export class OidcAdapter implements SignInAdapter<OidcAnswer> {
         });
         return configuration;
     }
+}
+
+export function oidcAdapters(providers: OidcProvider[], editorUrl: string | undefined, logger?: Logger): Map<string, OidcAdapter> {
+    if (!editorUrl) {
+        if (providers.length > 0) {
+            throw new Error('A provider needs the address of the editor to return to.');
+        }
+        return new Map();
+    }
+    return new Map(providers.map(provider => [provider.id, new OidcAdapter(provider, editorUrl, logger)]));
 }

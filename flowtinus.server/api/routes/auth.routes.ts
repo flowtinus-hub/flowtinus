@@ -23,13 +23,13 @@ const Credentials = z.object({
     password: plainText().min(1, 'Required'),
 });
 
-export function authRoutes(db: Database, { local, editorUrl, logger, ...sessions }: AuthRoutesOptions) {
+export function authRoutes(db: Database, { local, editorUrl, adapters, ...sessions }: AuthRoutesOptions) {
     const { limits, now, methods } = sessions;
     return new Hono<AppEnv>()
         .use('*', noneOnLocalServer(local, 'sign-in'))
         .route('/setup', setupRoutes(db, sessions))
         .route('/', linksRoutes(db, sessions))
-        .route('/oidc', oidcRoutes(db, { ...sessions, editorUrl, logger }))
+        .route('/oidc', oidcRoutes(db, { ...sessions, editorUrl, adapters }))
         .get('/methods', c => c.json({ password: methods.password, providers: methods.providers.map(({ id, name }) => ({ id, name })) }))
         .post('/password', passwordSignIn(methods), async c => {
             const parsed = validate(Credentials, await jsonBody(c));

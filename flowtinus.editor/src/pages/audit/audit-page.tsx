@@ -222,6 +222,13 @@ const REFUSED: Record<string, string> = {
     'email-unverified': 'An email the provider does not say is verified',
     'email-mismatch': 'Another email at the provider',
     'link-void': 'A link used, replaced or expired',
+    'email-invited': 'The email of an invited user, who has to use the invitation',
+    'email-deactivated': 'The email of a deactivated user',
+    'email-of-user': 'An email that is, or was, of a user it is not linked to',
+    'email-of-nobody': 'An email no user has',
+    'email-not-taken': 'An email of no domain provisioned',
+    'session-changed': 'The session ended or changed meanwhile',
+    'not-recent': 'Too long since the last authentication',
 };
 
 function RefusedBy({ details }: { details: IdentityEvent['details'] }) {
@@ -241,7 +248,8 @@ function noteOf({ result, target, details }: IdentityEvent): string | null {
         return null;
     }
     if (details.refused) {
-        return REFUSED[details.refused] ?? details.refused;
+        const reason = REFUSED[details.refused] ?? details.refused;
+        return details.email ? `${reason}: ${details.email}` : reason;
     }
     return details.counted === 'address' ? 'Everyone at this address' : 'An email no user has';
 }
@@ -262,6 +270,7 @@ function About({ event }: { event: IdentityEvent }) {
                 </span>
             )}
             <RefusedBy details={details} />
+            {details.by === 'email' && <span className="block text-xs text-muted-foreground">By the email {details.method} proved</span>}
             {details.emailAtProvider && (
                 <span className="block text-xs text-muted-foreground">
                     Email at {details.method}: {details.emailAtProvider}

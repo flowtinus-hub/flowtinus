@@ -27,6 +27,8 @@ export const IDENTITY_ACTIONS = [
     'server-admin-taken',
     'workspace-entered',
     'identity-linked',
+    'identity-unlinked',
+    'user-provisioned',
 ] as const;
 
 export type IdentityAction = (typeof IDENTITY_ACTIONS)[number];

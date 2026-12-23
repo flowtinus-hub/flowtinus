@@ -1,4 +1,5 @@
 import type { Database } from '#shared/database/database';
+import { transactionAgainIfBeaten } from '#shared/database/unique-violation';
 import type { RequestContext } from '#shared/use-cases/use-case-context';
 import { fail, type UseCaseResult } from '#shared/use-cases/use-case-result';
 import type { UserStatus } from './user';
@@ -25,7 +26,7 @@ export async function asServerAdmin<T>(
     work: (tx: Database, locked: ManagedUser[]) => Promise<UseCaseResult<T>>,
     targetId?: string,
 ): Promise<UseCaseResult<T>> {
-    return db.transaction(async tx => {
+    return transactionAgainIfBeaten(db, async tx => {
         const locked = await tx.query<ManagedUser>(
             `SELECT id, email, status, is_admin AS "isAdmin", activated_at IS NOT NULL AS "everActive"
                FROM users WHERE is_admin OR id = $1 OR id = $2 ORDER BY id FOR NO KEY UPDATE`,

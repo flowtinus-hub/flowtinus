@@ -11,7 +11,7 @@ type Props = {
     onRefused: (error: Pick<ApiError, 'message' | 'fields'>) => void;
 };
 
-export function ProviderButtons({ providers, start, divided = false, onRefused }: Props) {
+export function ProviderButtons({ providers, start, divided, onRefused }: Props) {
     const [going, setGoing] = useState<string | null>(null);
     // Back from the provider may show this page as it was left
     useEffect(() => {
@@ -19,10 +19,6 @@ export function ProviderButtons({ providers, start, divided = false, onRefused }
         window.addEventListener('pageshow', shown);
         return () => window.removeEventListener('pageshow', shown);
     }, []);
-
-    if (providers.length === 0) {
-        return null;
-    }
 
     const go = async ({ id }: SignInProvider) => {
         setGoing(id);
@@ -35,6 +31,15 @@ export function ProviderButtons({ providers, start, divided = false, onRefused }
         onRefused(result.error);
     };
 
+    return <ProviderButtonList providers={providers} divided={divided} going={going} onGo={provider => void go(provider)} />;
+}
+
+type ListProps = { providers: SignInProvider[]; divided?: boolean; going: string | null; onGo: (provider: SignInProvider) => void };
+
+export function ProviderButtonList({ providers, divided = false, going, onGo }: ListProps) {
+    if (providers.length === 0) {
+        return null;
+    }
     return (
         <div className="grid gap-3">
             {divided && (
@@ -49,7 +54,7 @@ export function ProviderButtons({ providers, start, divided = false, onRefused }
                     variant={divided ? 'outline' : 'default'}
                     className="h-auto min-h-9 whitespace-normal"
                     disabled={going !== null}
-                    onClick={() => void go(provider)}
+                    onClick={() => onGo(provider)}
                 >
                     {going === provider.id ? `Going to ${provider.name}...` : `Continue with ${provider.name}`}
                 </Button>

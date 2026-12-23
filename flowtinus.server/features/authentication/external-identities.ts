@@ -14,18 +14,16 @@ export async function userLinkedTo(db: Database, { issuer, subject }: ExternalId
     return row?.user_id ?? null;
 }
 
-export async function linkedMethods(db: Database, userId: string): Promise<string[]> {
-    return (await db.query<{ method: string }>('SELECT DISTINCT method FROM external_identities WHERE user_id = $1', [userId])).map(
-        row => row.method,
-    );
-}
-
 /** the same identity may come through a provider whose id changed */
 export const cameThrough = (db: Database, { issuer, subject }: ExternalIdentity, method: string) =>
     db.query('UPDATE external_identities SET method = $3 WHERE issuer = $1 AND subject = $2 AND method <> $3', [issuer, subject, method]);
 
 /** the database lets one user have it: of two at once, the second waits for the first and is refused */
-async function linkIdentity(tx: Database, who: ExternalIdentity, method: string, userId: string, { client, now }: RequestContext) {
+export async function linkIdentity(
+    tx: Database,
+    { who, method, userId, details }: { who: ExternalIdentity; method: string; userId: string; details?: Record<string, string> },
+    { client, now }: RequestContext,
+): Promise<void> {
     const added = await tx.query(
         `INSERT INTO external_identities (issuer, subject, user_id, method, created_at) VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (issuer, subject) DO NOTHING RETURNING user_id`,
@@ -33,7 +31,14 @@ async function linkIdentity(tx: Database, who: ExternalIdentity, method: string,
     );
     if (added.length > 0) {
         const target = { type: 'user', id: userId } as const;
-        await recordIdentityEvent(tx, { action: 'identity-linked', actor: { userId }, target, details: { method }, client, at: now });
+        await recordIdentityEvent(tx, {
+            action: 'identity-linked',
+            actor: { userId },
+            target,
+            details: { method, ...details },
+            client,
+            at: now,
+        });
     } else if ((await userLinkedTo(tx, who)) !== userId) {
         throw new SignInRefused('identity-taken', { userId });
     }
@@ -46,7 +51,7 @@ export const newIdentity = (
 ): NewSignInMethod => ({
     method,
     authenticatedAt,
-    give: async (tx, { id }) => success(await linkIdentity(tx, who, method, id, request)),
+    give: async (tx, { id }) => success(await linkIdentity(tx, { who, method, userId: id }, request)),
 });
 
 export type InvitedUser = { id: string; email: string; providerMethod: string | null; providerEmail: string | null };
@@ -63,15 +68,19 @@ export function invitedIdentity(proof: OidcProof, provider: OidcProvider, reques
     };
 }
 
-async function refuseUnlessInvited(tx: Database, proof: OidcProof, provider: OidcProvider, user: InvitedUser): Promise<void> {
-    const { email, emailVerified } = proof;
+export function provenEmail({ email, emailVerified }: OidcProof, provider: OidcProvider, userId?: string): string {
     if (email === undefined) {
-        throw new SignInRefused('email-missing', { userId: user.id });
+        throw new SignInRefused('email-missing', { userId });
     }
     if (!(emailVerified ?? provider.trustEmailWhenUnverifiedClaimMissing)) {
         const details = { email, emailVerified: emailVerified === undefined ? 'missing' : 'false' };
-        throw new SignInRefused('email-unverified', { userId: user.id, details });
+        throw new SignInRefused('email-unverified', { userId, details });
     }
+    return email;
+}
+
+async function refuseUnlessInvited(tx: Database, proof: OidcProof, provider: OidcProvider, user: InvitedUser): Promise<void> {
+    const email = provenEmail(proof, provider, user.id);
     const expected = user.providerMethod === provider.id ? user.providerEmail : user.email;
     const [match] = await tx.query<{ same: boolean }>('SELECT lower($1::text) = lower($2::text) AS same', [email, expected]);
     if (!match!.same) {

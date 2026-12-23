@@ -11,6 +11,10 @@ export type OidcProvider = {
     clientId: string;
     clientSecret?: string;
     trustEmailWhenUnverifiedClaimMissing: boolean;
+    linkByEmail: boolean;
+    provision: boolean;
+    /** in lowercase; without it, whoever proves any email is provisioned */
+    provisionDomains?: string[];
 };
 
 export type SignInMethods = { password: boolean; providers: OidcProvider[] };
@@ -21,6 +25,21 @@ export const methodIds = ({ password, providers }: SignInMethods): string[] => [
     ...(password ? [PASSWORD_METHOD] : []),
     ...providers.map(({ id }) => id),
 ];
+
+/** Microsoft's addresses may name a tenant ("common", its domain, a policy) in another way than the issuer in its tokens */
+const hasIssuerOfAnotherName = ({ hostname, pathname }: URL) =>
+    hostname.endsWith('.b2clogin.com') || (hostname === 'login.microsoftonline.com' && !/^\/[0-9a-f]{8}-[0-9a-f-]{27}\//i.test(pathname));
+
+/** whether the identity signs in through this provider, now that the id or the issuer of either may have changed */
+export function takes({ id, issuer }: OidcProvider, identity: { issuer: string; method: string }): boolean {
+    if (!URL.canParse(identity.issuer)) {
+        return false;
+    }
+    const [own, theirs] = [new URL(issuer), new URL(identity.issuer)];
+    return own.href === theirs.href || (hasIssuerOfAnotherName(own) && own.origin === theirs.origin && id === identity.method);
+}
+
+const DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)*$/i;
 
 const text = () => z.string('must be a text').trim().min(1, 'must not be empty');
 
@@ -35,23 +54,39 @@ function issuerProblem(value: string, httpAnywhere: boolean): string | null {
     return search || hash || username || password ? 'must have no user, query or fragment' : null;
 }
 
+const flag = () => z.boolean('must be true or false').default(false);
+
 const Provider = (httpAnywhere: boolean) =>
-    z.strictObject({
-        id: z
-            .string('must be a text')
-            .regex(/^[a-z0-9][a-z0-9-]{0,39}$/, 'must have only lowercase letters, digits and hyphens, 40 at most')
-            .refine(id => id !== PASSWORD_METHOD, `must not be "${PASSWORD_METHOD}"`),
-        name: text(),
-        issuer: text().superRefine((value, ctx) => {
-            const message = issuerProblem(value, httpAnywhere);
-            if (message) {
-                ctx.addIssue({ code: 'custom', message });
-            }
-        }),
-        clientId: text(),
-        clientSecret: text().optional(),
-        trustEmailWhenUnverifiedClaimMissing: z.boolean('must be true or false').default(false),
-    });
+    z
+        .strictObject({
+            id: z
+                .string('must be a text')
+                .regex(/^[a-z0-9][a-z0-9-]{0,39}$/, 'must have only lowercase letters, digits and hyphens, 40 at most')
+                .refine(id => id !== PASSWORD_METHOD, `must not be "${PASSWORD_METHOD}"`),
+            name: text(),
+            issuer: text().superRefine((value, ctx) => {
+                const message = issuerProblem(value, httpAnywhere);
+                if (message) {
+                    ctx.addIssue({ code: 'custom', message });
+                }
+            }),
+            clientId: text(),
+            clientSecret: text().optional(),
+            trustEmailWhenUnverifiedClaimMissing: flag(),
+            linkByEmail: flag(),
+            provision: flag(),
+            provisionDomains: z
+                .array(
+                    z.string('must be a text').regex(DOMAIN, 'must be a domain, such as example.com').toLowerCase(),
+                    'must be a list of domains',
+                )
+                .min(1, 'must have a domain; leave it out to take any')
+                .optional(),
+        })
+        .refine(({ provision, provisionDomains }) => provision || !provisionDomains, {
+            path: ['provisionDomains'],
+            message: 'needs "provision": true',
+        });
 
 /** throws saying what is wrong and where, never the value: it holds the client secrets */
 export function oidcProviders(value: string | undefined, httpAnywhere: boolean): OidcProvider[] {
