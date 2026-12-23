@@ -2,9 +2,9 @@ import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { createMiddleware } from 'hono/factory';
 import { contextOf, type Identity } from '#features/authentication/identity';
-import { findSession } from '#features/authentication/session';
+import { findSession, type SessionIdentity } from '#features/authentication/session';
 import { isLocalServer } from '#features/git/local-server';
-import type { SessionLimits } from '#shared/config/session-limits';
+import type { SessionConfig, SessionLimits } from '#shared/config/session-limits';
 import { SEEDED_ADMIN } from '#shared/database/seed-dev';
 import type { UseCaseContext } from '#shared/use-cases/use-case-context';
 import type { AppEnv } from '../app-env';
@@ -19,17 +19,26 @@ export const writeSessionCookie = (c: Context, value: string, limits: SessionLim
 
 export const dropSessionCookie = (c: Context) => deleteCookie(c, COOKIE, ATTRIBUTES);
 
-export const sessionAuth = (server: Pick<UseCaseContext, 'db' | 'keyring' | 'git'>, limits: SessionLimits, now: () => Date) =>
+export const notSignedIn = (c: Context) => c.json({ error: { code: 'unauthenticated', message: 'Sign in to go on.' } }, 401);
+
+export const sessionAuth = (server: Pick<UseCaseContext, 'db' | 'keyring' | 'git'>, { limits, now }: SessionConfig) =>
     createMiddleware<AppEnv>(async (c, next) => {
         let identity: Identity | null;
         if (isLocalServer(server.git)) {
             identity = { userId: SEEDED_ADMIN.id };
+            c.set('stillSignedIn', async () => true);
         } else {
             const cookie = readSessionCookie(c);
-            identity = cookie ? await findSession(server.db, cookie, limits, now()) : null;
+            const find = async (): Promise<SessionIdentity | null> => (cookie ? findSession(server.db, cookie, limits, now()) : null);
+            const session = await find();
+            if (session) {
+                c.set('session', session);
+                c.set('stillSignedIn', async () => (await find()) !== null);
+            }
+            identity = session;
         }
         if (!identity) {
-            return c.json({ error: { code: 'unauthenticated', message: 'Sign in to go on.' } }, 401);
+            return notSignedIn(c);
         }
 
         // the cookie is the browser's, shared by its tabs: a page opened by one user must not act as the next one

@@ -1,0 +1,69 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { changePassword } from '#features/authentication/change-password';
+import { reauthenticateWithPassword } from '#features/authentication/prove-password';
+import { endSessions, listSessions, renewSession } from '#features/authentication/session';
+import type { SessionConfig } from '#shared/config/session-limits';
+import { toHttpError, toHttpResult } from '#shared/use-cases/to-http-result';
+import { fail } from '#shared/use-cases/use-case-result';
+import { validate } from '#shared/use-cases/validate';
+import type { AppEnv } from '../app-env';
+import { clientAddress } from '../client-address';
+import type { recentAuthentication } from '../middlewares/recent-authentication';
+import { notSignedIn } from '../middlewares/session-auth';
+import { jsonBody } from './request-input';
+import { tooManyAttempts } from './too-many-attempts';
+
+export type SessionRoutesOptions = SessionConfig & { recent: ReturnType<typeof recentAuthentication> };
+
+const Password = z.object({ password: z.string().min(1, 'Required') });
+const SessionId = z.object({ id: z.uuid('Invalid') });
+
+/** after authRoutes, which refuses all of /auth on a local server, and sessionAuth */
+export function sessionRoutes({ limits, proxies, now, recent }: SessionRoutesOptions) {
+    return new Hono<AppEnv>()
+        .get('/sessions', async c => c.json({ items: await listSessions(c.get('useCase').db, c.get('session')!, limits, now()) }))
+        .post('/sessions/current/renew', async c => {
+            await renewSession(c.get('useCase').db, c.get('session')!.sessionId, now());
+            return c.json({ ok: true });
+        })
+        .post('/sessions/end-others', async c => {
+            const { userId, sessionId } = c.get('session')!;
+            return c.json({ ended: await endSessions(c.get('useCase').db, userId, { except: sessionId }) });
+        })
+        .delete('/sessions/:id', async c => {
+            const parsed = validate(SessionId, { id: c.req.param('id') });
+            if (!parsed.ok) {
+                return toHttpError(c, parsed.error);
+            }
+
+            const ended = await endSessions(c.get('useCase').db, c.get('session')!.userId, { only: parsed.value.id });
+            return ended > 0 ? c.json({ ended }) : toHttpResult(c, fail('not-found', 'This session is already over.'));
+        })
+        .post('/reauthenticate', async c => {
+            const parsed = validate(Password, await jsonBody(c));
+            if (!parsed.ok) {
+                return toHttpError(c, parsed.error);
+            }
+
+            const { db } = c.get('useCase');
+            const from = { address: clientAddress(c, proxies), ...parsed.value };
+            const attempt = await reauthenticateWithPassword(db, c.get('session')!, from, now);
+            if (!attempt.allowed) {
+                return tooManyAttempts(c, attempt.waitSeconds);
+            }
+            if (attempt.result === 'wrong-password') {
+                return c.json({ error: { code: 'wrong-password', message: 'Wrong password.' } }, 403);
+            }
+            return attempt.result === 'authenticated' ? c.json({ ok: true }) : notSignedIn(c);
+        })
+        .put('/password', recent, async c => {
+            const parsed = validate(Password, await jsonBody(c));
+            if (!parsed.ok) {
+                return toHttpError(c, parsed.error);
+            }
+
+            const changed = await changePassword(c.get('useCase').db, c.get('session')!, parsed.value.password);
+            return changed ? toHttpResult(c, changed) : notSignedIn(c);
+        });
+}

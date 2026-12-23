@@ -1,10 +1,8 @@
-import type { BlockList } from 'node:net';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { PasswordAdapter } from '#features/authentication/password';
-import { dropExpiredSessions, endSession, openSession } from '#features/authentication/session';
-import { forgiveAttempts, takeAttempt } from '#features/authentication/sign-in-attempts';
-import type { SessionLimits } from '#shared/config/session-limits';
+import { signInWithPassword } from '#features/authentication/prove-password';
+import { dropExpiredSessions, endSession } from '#features/authentication/session';
+import type { SessionConfig } from '#shared/config/session-limits';
 import type { Database } from '#shared/database/database';
 import { toHttpError } from '#shared/use-cases/to-http-result';
 import { validate } from '#shared/use-cases/validate';
@@ -12,13 +10,13 @@ import type { AppEnv } from '../app-env';
 import { clientAddress } from '../client-address';
 import { dropSessionCookie, readSessionCookie, writeSessionCookie } from '../middlewares/session-auth';
 import { jsonBody } from './request-input';
+import { tooManyAttempts } from './too-many-attempts';
 
-export type AuthRoutesOptions = { limits: SessionLimits; proxies: BlockList; now: () => Date; local: boolean };
+export type AuthRoutesOptions = SessionConfig & { local: boolean };
 
 const Credentials = z.object({ email: z.string().trim().min(1, 'Required').max(320, 'Too long'), password: z.string().min(1, 'Required') });
 
 export function authRoutes(db: Database, { limits, proxies, now, local }: AuthRoutesOptions) {
-    const password = new PasswordAdapter(db, now);
     return new Hono<AppEnv>()
         .use('*', async (c, next) => {
             if (local) {
@@ -32,30 +30,22 @@ export function authRoutes(db: Database, { limits, proxies, now, local }: AuthRo
                 return toHttpError(c, parsed.error);
             }
 
-            const from = { email: parsed.value.email, address: clientAddress(c, proxies) };
-            const attempt = await takeAttempt(db, from, now());
+            const from = { address: clientAddress(c, proxies), userAgent: c.req.header('user-agent') };
+            const attempt = await signInWithPassword(db, { ...parsed.value, ...from }, now);
             if (!attempt.allowed) {
-                c.header('Retry-After', String(attempt.waitSeconds));
-                const minutes = Math.ceil(attempt.waitSeconds / 60);
-                const message = `Too many attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`;
-                return c.json({ error: { code: 'too-many-attempts', message } }, 429);
+                return tooManyAttempts(c, attempt.waitSeconds);
             }
-
-            const proof = await password.prove(parsed.value);
-            if (!proof || !('userId' in proof.who)) {
+            if (!attempt.opened) {
                 return c.json({ error: { code: 'unauthenticated', message: 'Wrong email or password.' } }, 401);
             }
 
-            await forgiveAttempts(db, from);
             const before = readSessionCookie(c);
             if (before) {
                 await endSession(db, before);
             }
             await dropExpiredSessions(db, limits, now());
-            const { userId } = proof.who;
-            const { authenticatedAt } = proof;
-            writeSessionCookie(c, await openSession(db, { userId, method: password.method, authenticatedAt }, now()), limits);
-            return c.json({ userId });
+            writeSessionCookie(c, attempt.opened.value, limits);
+            return c.json({ userId: attempt.opened.userId });
         })
         .post('/sign-out', async c => {
             const value = readSessionCookie(c);

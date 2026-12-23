@@ -3,38 +3,81 @@ import type { Database } from '#shared/database/database';
 import type { Identity } from './identity';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const TOUCH_EVERY_MS = 60_000;
+const USER_AGENT_MAX = 500;
 
 const hashOf = (value: string) => new Bun.CryptoHasher('sha256').update(value).digest('hex');
 
 const daysBefore = (now: Date, days: number) => new Date(now.getTime() - days * DAY_MS);
 const oldestAlive = (limits: SessionLimits, now: Date) => [daysBefore(now, limits.idleDays), daysBefore(now, limits.maxDays)];
 
-export type NewSession = Identity & { method: string; authenticatedAt: Date };
+export type NewSession = Identity & { method: string; authenticatedAt: Date; userAgent?: string };
+export type SessionIdentity = Identity & { sessionId: string; authenticatedAt: Date };
 
-export async function openSession(db: Database, { userId, method, authenticatedAt }: NewSession, now: Date): Promise<string> {
+export async function openSession(db: Database, { userId, method, authenticatedAt, userAgent }: NewSession, now: Date): Promise<string> {
     const value = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
     await db.query(
-        `INSERT INTO sessions (id, user_id, token_hash, method, authenticated_at, created_at, last_used_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $6)`,
-        [crypto.randomUUID(), userId, hashOf(value), method, authenticatedAt, now],
+        `INSERT INTO sessions (id, user_id, token_hash, method, authenticated_at, created_at, last_used_at, user_agent)
+         VALUES ($1, $2, $3, $4, $5, $6, $6, $7)`,
+        [crypto.randomUUID(), userId, hashOf(value), method, authenticatedAt, now, userAgent?.slice(0, USER_AGENT_MAX) ?? null],
     );
     return value;
 }
 
-export async function findSession(db: Database, value: string, limits: SessionLimits, now: Date): Promise<Identity | null> {
-    const [row] = await db.query<{ id: string; user_id: string; last_used_at: Date }>(
-        'SELECT id, user_id, last_used_at FROM sessions WHERE token_hash = $1 AND last_used_at > $2 AND created_at > $3',
+export async function findSession(db: Database, value: string, limits: SessionLimits, now: Date): Promise<SessionIdentity | null> {
+    const [row] = await db.query<{ id: string; user_id: string; authenticated_at: Date }>(
+        'SELECT id, user_id, authenticated_at FROM sessions WHERE token_hash = $1 AND last_used_at > $2 AND created_at > $3',
         [hashOf(value), ...oldestAlive(limits, now)],
     );
-    if (!row) {
-        return null;
-    }
+    return row ? { userId: row.user_id, sessionId: row.id, authenticatedAt: new Date(row.authenticated_at) } : null;
+}
 
-    if (now.getTime() - new Date(row.last_used_at).getTime() >= TOUCH_EVERY_MS) {
-        await db.query('UPDATE sessions SET last_used_at = $2 WHERE id = $1', [row.id, now]);
-    }
-    return { userId: row.user_id };
+export async function renewSession(db: Database, sessionId: string, now: Date): Promise<void> {
+    await db.query('UPDATE sessions SET last_used_at = $2 WHERE id = $1', [sessionId, now]);
+}
+
+/** false: the session ended while the person was proving who they are */
+export async function markAuthenticated(db: Database, sessionId: string, authenticatedAt: Date): Promise<boolean> {
+    const rows = await db.query('UPDATE sessions SET authenticated_at = $2, last_used_at = $2 WHERE id = $1 RETURNING id', [
+        sessionId,
+        authenticatedAt,
+    ]);
+    return rows.length > 0;
+}
+
+export type SessionView = {
+    id: string;
+    current: boolean;
+    method: string;
+    userAgent: string | null;
+    createdAt: string;
+    lastUsedAt: string;
+};
+
+export async function listSessions(
+    db: Database,
+    { userId, sessionId }: SessionIdentity,
+    limits: SessionLimits,
+    now: Date,
+): Promise<SessionView[]> {
+    const rows = await db.query<{ id: string; method: string; user_agent: string | null; created_at: Date; last_used_at: Date }>(
+        `SELECT id, method, user_agent, created_at, last_used_at FROM sessions
+          WHERE user_id = $1 AND last_used_at > $2 AND created_at > $3
+          ORDER BY id = $4 DESC, last_used_at DESC, id`,
+        [userId, ...oldestAlive(limits, now), sessionId],
+    );
+    return rows.map(row => ({
+        id: row.id,
+        current: row.id === sessionId,
+        method: row.method,
+        userAgent: row.user_agent,
+        createdAt: new Date(row.created_at).toISOString(),
+        lastUsedAt: new Date(row.last_used_at).toISOString(),
+    }));
+}
+
+export async function endSessions(db: Database, userId: string, which: { only: string } | { except: string }): Promise<number> {
+    const [condition, id] = 'only' in which ? ['id = $2', which.only] : ['id <> $2', which.except];
+    return (await db.query(`DELETE FROM sessions WHERE user_id = $1 AND ${condition} RETURNING id`, [userId, id])).length;
 }
 
 export async function endSession(db: Database, value: string): Promise<void> {

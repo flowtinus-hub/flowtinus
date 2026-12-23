@@ -202,6 +202,20 @@ describe('a local server: LOCAL reported, the git section read-only, and what be
             }
         });
 
+        test('has no sessions, and makes a token with no reauthentication', async () => {
+            const headers = { origin: 'http://localhost:5180', 'content-type': 'application/json' };
+            for (const [method, path] of [
+                ['GET', '/auth/sessions'],
+                ['POST', '/auth/sessions/end-others'],
+                ['POST', '/auth/reauthenticate'],
+                ['PUT', '/auth/password'],
+            ] as const) {
+                expect((await local.request(path, { method, headers })).status, path).toBe(409);
+            }
+            const body = JSON.stringify({ name: 'agent', scopes: ['flows:read'] });
+            expect((await local.request('/tokens', { method: 'POST', headers, body })).status).toBe(201);
+        });
+
         test('comes by a local name, on any port', async () => {
             for (const host of ['localhost:5190', 'localhost:5180', 'LOCALHOST', '127.0.0.1:5190', '[::1]:5190', 'app.localhost']) {
                 expect((await me({ host })).status, host).toBe(200);

@@ -5,7 +5,9 @@ import { signInPath } from '@/app/paths';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { useMe } from '@/data/workspaces/use-workspace';
-import { useServerConnection } from '@/lib/server-connection';
+import { useHasSignIn, useServerConnection } from '@/lib/server-connection';
+import { renewWhileUsed } from './session-renewal';
+import { ReauthenticationDialog } from './reauthentication-dialog';
 import { leaveClosedPage, leaveToSignIn, useSession } from './session';
 
 function SessionEndedDialog({ unsent, email }: { unsent: boolean; email: string }) {
@@ -57,6 +59,8 @@ export function SignedIn() {
     const session = useSession();
     const { pathname, search, hash } = useLocation();
     const online = useServerConnection().state === 'online';
+    const hasSignIn = useHasSignIn();
+    useEffect(() => (hasSignIn ? renewWhileUsed() : undefined), [hasSignIn]);
     const failed = state.status === 'error' && state.error.code !== 'unauthenticated';
     useEffect(() => {
         if (online && failed) {
@@ -90,6 +94,7 @@ export function SignedIn() {
     return (
         <>
             <Outlet />
+            <ReauthenticationDialog email={state.me.email} />
             {session.status === 'ended' && <SessionEndedDialog unsent={session.unsent} email={state.me.email} />}
         </>
     );

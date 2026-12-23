@@ -39,6 +39,8 @@ import { toHttpResult } from '#shared/use-cases/to-http-result';
 import type { AppEnv } from '../app-env';
 import { bodyWith, jsonBody } from './request-input';
 import { memberWorkspaces, runContext } from '../middlewares/run-context';
+import { membershipsOf } from '#features/workspaces/memberships';
+import { sameMemberships, stillMember, untilAccessEnds } from '../stream-access';
 
 const EMERGENCY_ROLLBACK = "the emergency rollback (a rollback is git's)";
 
@@ -240,7 +242,7 @@ export function flowsRoutes() {
 /** the Runs page's stream says it is alive this often (Bun closes a connection quiet for longer than its idle timeout) */
 export const SSE_PING_MS = 5_000;
 
-export function runsRoutes() {
+export function runsRoutes(streamCheckMs: number) {
     return (
         new Hono<AppEnv>()
             .get('/', memberWorkspaces(), async c => toHttpResult(c, await new ListRunsHandler().handle(c.req.query(), c.get('useCase'))))
@@ -250,28 +252,26 @@ export function runsRoutes() {
             // the runs of the user's workspaces that change (SSE): "change" {id, rootId, status} when one is queued, taken by a worker or
             // ends (never its progress); "ping" every few seconds, well within the server's idle timeout (server.ts) and a
             // proxy's: a quiet stream would be closed, and the editor takes a stream silent for long as dead
-            .get('/events', memberWorkspaces(), c => {
-                const { workspaceIds = [] } = c.get('useCase');
+            .get('/events', async c => {
+                const { db, userId } = c.get('useCase');
+                const memberships = await membershipsOf(db, userId);
                 return streamSSE(c, async stream => {
                     let writing = Promise.resolve();
-                    const stops = workspaceIds.map(workspaceId =>
-                        workspaceRunEvents.subscribe(workspaceId, change => {
-                            writing = writing.then(() => stream.writeSSE({ event: 'change', data: JSON.stringify(change) }));
-                        }),
-                    );
-                    const stop = () => stops.forEach(s => s());
                     let open = true;
-                    stream.onAbort(() => {
+                    const send = (event: string, data: unknown) => {
+                        writing = writing.then(() => (open ? stream.writeSSE({ event, data: JSON.stringify(data) }) : undefined));
+                    };
+                    const stops = memberships.map(m => workspaceRunEvents.subscribe(m.workspaceId, change => send('change', change)));
+                    const pings = setInterval(() => send('ping', {}), SSE_PING_MS);
+                    const stop = () => {
                         open = false;
-                        stop();
-                    });
-                    await stream.writeSSE({ event: 'ready', data: '{}' });
-                    while (open) {
-                        await stream.sleep(SSE_PING_MS);
-                        if (open) {
-                            writing = writing.then(() => stream.writeSSE({ event: 'ping', data: '{}' }));
-                        }
-                    }
+                        clearInterval(pings);
+                        stops.forEach(s => s());
+                    };
+                    stream.onAbort(stop);
+                    send('ready', {});
+                    await untilAccessEnds(stream, streamCheckMs, sameMemberships(c, memberships));
+                    stop();
                 });
             })
             .use('/:id/*', runContext())
@@ -299,7 +299,12 @@ export function runsRoutes() {
 
                 const run = result.value;
                 return streamSSE(c, async stream => {
+                    let open = true;
                     const send = async (event: RunEvent) => {
+                        if (!open) {
+                            return;
+                        }
+
                         if (event.type === 'done' && event.usage) {
                             await stream.writeSSE({ event: 'usage', data: JSON.stringify(event.usage) });
                         }
@@ -314,6 +319,7 @@ export function runsRoutes() {
                         return;
                     }
 
+                    const accessEnded = untilAccessEnds(stream, streamCheckMs, stillMember(c));
                     let resolveDone: () => void = () => {};
                     const done = new Promise<void>(resolve => (resolveDone = resolve));
                     let writing = Promise.resolve();
@@ -327,20 +333,25 @@ export function runsRoutes() {
                         stop();
                         resolveDone();
                     });
-                    // it may have ended between the read above and the subscription: then its record now
-                    const again = await new GetRunHandler().handle({ id: run.id }, c.get('useCase'));
-                    if (again.ok && again.value.status !== 'running' && again.value.status !== 'queued') {
+                    const follow = async () => {
+                        // it may have ended between the read above and the subscription: then its record now
+                        const again = await new GetRunHandler().handle({ id: run.id }, c.get('useCase'));
+                        if (again.ok && again.value.status !== 'running' && again.value.status !== 'queued') {
+                            stop();
+                            await send({ type: 'done', record: again.value.record as RunRecord, usage: again.value.usage });
+                            return;
+                        }
+
+                        if (again.ok && again.value.status === 'running' && again.value.record) {
+                            writing = writing.then(() => send({ type: 'progress', progress: again.value.record as RunProgress }));
+                        }
+
+                        await done;
+                    };
+                    await Promise.race([follow(), accessEnded]).finally(() => {
+                        open = false;
                         stop();
-                        await send({ type: 'done', record: again.value.record as RunRecord, usage: again.value.usage });
-                        return;
-                    }
-
-                    if (again.ok && again.value.status === 'running' && again.value.record) {
-                        writing = writing.then(() => send({ type: 'progress', progress: again.value.record as RunProgress }));
-                    }
-
-                    await done;
-                    stop();
+                    });
                 });
             })
     );

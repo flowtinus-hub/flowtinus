@@ -232,6 +232,10 @@ _Avoid_: Provider adapter (that is git's), auth provider, SSO (alone)
 A user signed in to the editor in one browser. It is Flowtinus's own, whatever way the user signed in, and can be ended at any moment.
 _Avoid_: Login, token (a personal access token is an agent's)
 
+**Reauthentication**:
+Proving again who one is, inside a session, before a sensitive action: one is asked for when the last proof is more than 10 minutes old. Using the session is not a proof, and a reauthentication opens no new session.
+_Avoid_: Sign-in (that opens a session), re-login, sudo mode
+
 **Invited user**:
 A user made by a server admin who has not signed in yet. They may already be a member of workspaces, but do not count as an active admin of anything.
 _Avoid_: Pending user, guest

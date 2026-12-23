@@ -1,3 +1,4 @@
+import { confirmIdentity } from '@/auth/reauthentication';
 import { currentSession, sessionRefused, sessionSignal, signedInAs } from '@/auth/session';
 import { reportReachable, reportUnavailable } from './server-connection';
 
@@ -84,7 +85,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     const body: unknown = await response.json().catch(() => undefined);
     if (response.ok) {
         reportReachable();
-        if ((init.method ?? 'GET') !== 'GET') {
+        if ((init.method ?? 'GET') !== 'GET' && !path.startsWith('/auth/')) {
             window.dispatchEvent(new Event(API_WRITE_DONE));
         }
         return { ok: true, value: body as T };
@@ -96,6 +97,9 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
         reportReachable();
         if (response.status === 401) {
             sessionRefused(error.code);
+        }
+        if (error.code === 'reauthentication-required' && (await confirmIdentity())) {
+            return api(path, init);
         }
         return { ok: false, error };
     }

@@ -22,6 +22,20 @@ export function watchSession(listener: () => void): () => void {
     return () => void listeners.delete(listener);
 }
 
+export function untilSignedIn(): Promise<void> {
+    if (session.status === 'active') {
+        return Promise.resolve();
+    }
+    return new Promise(resolve => {
+        const stop = watchSession(() => {
+            if (session.status === 'active') {
+                stop();
+                resolve();
+            }
+        });
+    });
+}
+
 export const useSession = (): Session => useSyncExternalStore(watchSession, currentSession);
 
 function moveTo(next: Session) {
