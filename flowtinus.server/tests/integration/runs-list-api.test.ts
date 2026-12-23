@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, insertWorkspace, workspaceHandleOf, wsPath } from '../helpers/workspaces';
 import { Keyring } from '#shared/crypto/keyring';
 import { openDatabase, type Database } from '#shared/database/database';
@@ -23,7 +24,7 @@ describe('the Runs page api', () => {
     let stopFollowing: () => Promise<void>;
     let projectId: string;
     const workspaceId = crypto.randomUUID();
-    const headers = { 'x-user-id': ANA, 'content-type': 'application/json' };
+    let headers: Record<string, string>;
     const ids: Record<string, string> = {};
 
     const call = async <T = Record<string, unknown>>(method: string, path: string, body?: unknown) => {
@@ -74,6 +75,7 @@ describe('the Runs page api', () => {
     beforeAll(async () => {
         db = await openDatabase('memory://');
         await insertWorkspace(db, workspaceId, 'acme');
+        headers = { ...(await signedIn(db, ANA)), 'content-type': 'application/json' };
         const keyring = new Keyring([{ version: 't', key: new Uint8Array(32).fill(5) }]);
         app = createApp(db, 'DEV', keyring);
         stopFollowing = await followRunEvents(db);

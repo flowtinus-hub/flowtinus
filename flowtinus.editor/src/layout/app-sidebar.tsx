@@ -5,7 +5,6 @@ import { NavLink, useLocation, useNavigate } from 'react-router';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarRail, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
 import { connectionsPath, environmentsPath, projectsPath, RUNS_PATH, secretsPath, WORKERS_PATH, workspaceSettingsPath, WORKSPACES_PATH } from '@/app/paths';
-import { mockUser } from '@/auth/mock-user';
 import { useMe, useMenuWorkspace } from '@/data/workspaces/use-workspace';
 import { ROLE_LABEL, type Membership } from '@/data/workspaces/workspace';
 import { NewWorkspaceDialog } from '@/pages/workspaces/new-workspace-dialog';
@@ -237,9 +236,7 @@ export function AppSidebar() {
                 </SidebarGroup>
             </SidebarContent>
 
-            <SidebarFooter>
-                <NavUser user={mockUser} />
-            </SidebarFooter>
+            <SidebarFooter>{state.status === 'ready' && <NavUser user={state.me} />}</SidebarFooter>
             <SidebarRail />
         </Sidebar>
     );

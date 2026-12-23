@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, insertWorkspace, workspaceHandleOf, wsPath } from '../helpers/workspaces';
 import type { RunRecord } from '@flowtinus/core';
 import { followRunEvents } from '#features/runs/run-events';
@@ -25,7 +26,7 @@ describe('scripts api', () => {
     let sharedLib: string;
     const workspaceId = crypto.randomUUID();
     const P = `@w/${workspaceHandleOf(workspaceId)}/scripts/scripts/`;
-    const headers = { 'x-user-id': ANA, 'content-type': 'application/json' };
+    let headers: Record<string, string>;
     const call = async (method: string, path: string, body?: unknown) => {
         const response = await app.request(wsPath(workspaceId, path), {
             method,
@@ -45,6 +46,7 @@ describe('scripts api', () => {
     beforeAll(async () => {
         db = await openDatabase('memory://');
         await insertWorkspace(db, workspaceId, 'acme');
+        headers = { ...(await signedIn(db, ANA)), 'content-type': 'application/json' };
         const keyring = new Keyring([{ version: 't', key: new Uint8Array(32).fill(5) }]);
         app = createApp(db, 'DEV', keyring);
         stopFollowing = await followRunEvents(db);

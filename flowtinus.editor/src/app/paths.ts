@@ -3,6 +3,10 @@
  * runs, the workers and the list of workspaces are the environment's.
  */
 
+export const SIGN_IN_PATH = '/login';
+
+export const signInPath = (next?: string) => (next && next !== '/' ? `${SIGN_IN_PATH}?next=${encodeURIComponent(next)}` : SIGN_IN_PATH);
+
 /** the user's workspaces (cards) */
 export const WORKSPACES_PATH = '/workspaces';
 

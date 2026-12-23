@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, insertWorkspace, wsPath } from '../helpers/workspaces';
 import { Keyring } from '#shared/crypto/keyring';
 import { openDatabase, type Database } from '#shared/database/database';
@@ -10,7 +11,7 @@ describe('secrets, variables and connections api', () => {
     let db: Database;
     let app: ReturnType<typeof createApp>;
     const workspaceId = crypto.randomUUID();
-    const headers = { 'x-user-id': ANA, 'content-type': 'application/json' };
+    let headers: Record<string, string>;
 
     const call = async (method: string, path: string, body?: unknown) => {
         const response = await app.request(wsPath(workspaceId, path), {
@@ -24,6 +25,7 @@ describe('secrets, variables and connections api', () => {
     beforeAll(async () => {
         db = await openDatabase('memory://');
         await insertWorkspace(db, workspaceId, 'acme');
+        headers = { ...(await signedIn(db, ANA)), 'content-type': 'application/json' };
         app = createApp(db, 'DEV', new Keyring([{ version: 't', key: new Uint8Array(32).fill(5) }]));
     });
 

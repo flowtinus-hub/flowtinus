@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, BIA, insertMember, insertWorkspace, workspaceHandleOf, wsPath } from '../helpers/workspaces';
 import { commitAll, commitFiles, createBranch, git } from '../helpers/git-repos';
 import { API_SCOPES, insertApiToken, newApiToken } from '#features/api-tokens/api-tokens';
@@ -30,7 +31,7 @@ describe('hotfix branches: cut from a protected environment, shared on its serve
         const as = (user: string) => async (method: string, path: string, body?: unknown) => {
             const response = await app.request(wsPath(id, path), {
                 method,
-                headers: { 'x-user-id': user, 'content-type': 'application/json' },
+                headers: { ...(await signedIn(db, user)), 'content-type': 'application/json' },
                 body: body === undefined ? undefined : JSON.stringify(body),
             });
             return { status: response.status, body: (await response.json()) as any };

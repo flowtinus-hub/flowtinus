@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, insertWorkspace, workspaceHandleOf, wsPath } from '../helpers/workspaces';
 import { openDatabase, type Database } from '#shared/database/database';
 import { createApp } from '../../api/app';
@@ -10,7 +11,7 @@ describe('names valid as file names', () => {
     let app: ReturnType<typeof createApp>;
     let projectId: string;
     const workspaceId = crypto.randomUUID();
-    const headers = { 'x-user-id': ANA, 'content-type': 'application/json' };
+    let headers: Record<string, string>;
 
     const call = async (method: string, path: string, body?: unknown) => {
         const response = await app.request(wsPath(workspaceId, path), {
@@ -25,6 +26,7 @@ describe('names valid as file names', () => {
     beforeAll(async () => {
         db = await openDatabase('memory://');
         await insertWorkspace(db, workspaceId, 'acme');
+        headers = { ...(await signedIn(db, ANA)), 'content-type': 'application/json' };
         app = createApp(db, 'DEV');
         projectId = (await call('POST', '/projects', { name: 'Names' })).body.id as string;
     });

@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
 import { insideScriptFolder, normalizeScriptPath, pathCaseClash, scriptContentIssue, scriptExports, scriptPathIssue, type ScriptExport } from '@flowtinus/core';
+import { currentSession, watchSession } from '@/auth/session';
+import { watchUnsentEdits } from '@/auth/unsent-edits';
 import { api, API_WRITE_DONE, type ApiResult } from '@/lib/api';
 import { CHANGES_CHANGED } from '@/data/git/git-api';
 import { keyedStore } from '@/lib/keyed-store';
@@ -53,6 +55,14 @@ const pending = new Map<string, ReturnType<typeof setTimeout>>();
 /** typed and not saved yet, a refused save included */
 const edited = new Set<string>();
 const key = (projectId: string, path: string) => `${projectId}\n${path}`;
+const partsOf = (k: string) => ({ projectId: k.slice(0, k.indexOf('\n')), path: k.slice(k.indexOf('\n') + 1) });
+
+watchUnsentEdits(() => edited.size > 0);
+watchSession(() => {
+    if (currentSession().status === 'active') {
+        new Set([...edited].map(k => partsOf(k).projectId)).forEach(projectId => void retryRefusedSaves(projectId));
+    }
+});
 const ofProject = (projectId: string) => (k: string) => k.startsWith(key(projectId, ''));
 const atOrUnder = (projectId: string, path: string) => (k: string) =>
     k === key(projectId, path) || k.startsWith(`${key(projectId, path)}/`);
@@ -245,6 +255,22 @@ async function saveNow(projectId: string, path: string) {
         ),
         save: changedSince || pending.size > 0 ? 'unsaved' : 'saved',
     });
+}
+
+async function retryRefusedSaves(projectId: string) {
+    if (projectScripts(projectId).save !== 'error') {
+        return;
+    }
+    for (const { path } of [...edited].filter(ofProject(projectId)).map(partsOf)) {
+        if (scriptContentIssue(projectScripts(projectId).contents[path]?.code ?? '')) {
+            continue;
+        }
+        await saveNow(projectId, path);
+        // one refused again: the ones after it must not make the project look saved
+        if (edited.has(key(projectId, path))) {
+            return;
+        }
+    }
 }
 
 /** a script's code as typed: kept here at once, saved a second after the last key (not when larger than 1 MB) */

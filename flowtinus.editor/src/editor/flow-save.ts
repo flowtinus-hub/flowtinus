@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Edge, Node } from '@xyflow/react';
 import type { FlowFile } from '@flowtinus/core';
+import { useSession } from '@/auth/session';
+import { watchUnsentEdits } from '@/auth/unsent-edits';
 import { getDraft, getPins, saveDraft, setPin, unpin, type Pinned } from '@/data/flows/flows-api';
 import type { Revision } from '@/data/revision';
 import type { ApiError } from '@/lib/api';
@@ -107,6 +109,7 @@ export function useFlowDraft(
     const connection = useServerConnection();
     const online = connection.state === 'online';
     const local = useLocalServer();
+    const signedIn = useSession().status === 'active';
     // what the server has: its revision, the flow's name, and what was saved (to tell a real change)
     const server = useRef<{ revision: Revision; name: string; saved: string } | null>(null);
     const saving = useRef(false);
@@ -331,16 +334,28 @@ export function useFlowDraft(
         };
     }, [local, readOnly, flowId, fileNow, onHostChange]);
 
-    // the server is back: what failed (or never opened) goes now
+    const refused = state.status === 'conflict' || state.status === 'gone';
+    useEffect(
+        () =>
+            watchUnsentEdits(() => {
+                const at = server.current;
+                const changed =
+                    at !== null && (draftFingerprint(fileNow()) !== at.saved || pinsChanged(pinsOfFile(fileNow()), pinsSynced.current));
+                return !readOnlyRef.current && (refused || changed);
+            }),
+        [refused, fileNow],
+    );
+
+    // the server (or the session) is back: what failed (or never opened) goes now
     useEffect(() => {
-        if (!online) {
+        if (!online || !signedIn) {
             return;
         }
 
         if (state.status === 'error') {
             void (server.current ? syncPins().then(sent => (sent ? save() : undefined)) : open());
         }
-    }, [online, state.status, save, syncPins, open]);
+    }, [online, signedIn, state.status, save, syncPins, open]);
 
     // the page closes or is hidden: what is pending goes now (and may still reach the server after the page is gone)
     useEffect(() => {

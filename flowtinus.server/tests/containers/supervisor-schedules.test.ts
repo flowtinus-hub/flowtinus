@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, insertWorkspace, wsPath } from '../helpers/workspaces';
 import { fileURLToPath } from 'node:url';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
@@ -25,7 +26,7 @@ describe.skipIf(!container)('schedules fired by supervisors on Postgres (separat
     let projectId: string;
     const supervisors: ReturnType<typeof Bun.spawn>[] = [];
     const workspaceId = crypto.randomUUID();
-    const headers = { 'x-user-id': ANA, 'content-type': 'application/json' };
+    let headers: Record<string, string>;
 
     const call = async (method: string, path: string, body?: unknown) => {
         const response = await app.request(wsPath(workspaceId, path), {
@@ -121,6 +122,7 @@ describe.skipIf(!container)('schedules fired by supervisors on Postgres (separat
     beforeAll(async () => {
         db = await openDatabase(container!.getConnectionUri());
         await insertWorkspace(db, workspaceId, 'acme');
+        headers = { ...(await signedIn(db, ANA)), 'content-type': 'application/json' };
         app = createApp(db, 'DEV');
         projectId = (await call('POST', '/projects', { name: 'Schedules' })).body.id as string;
     });

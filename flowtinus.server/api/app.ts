@@ -5,7 +5,11 @@ import type { Logger } from '#shared/logging/logger';
 import type { AppEnv } from './app-env';
 import { accessLog } from './middlewares/access-log';
 import { localCallersOnly } from './middlewares/local-server';
-import { requestContext } from './middlewares/request-context';
+import { ownOriginOnWrites } from './middlewares/own-origin';
+import { sessionAuth } from './middlewares/session-auth';
+import { authRoutes } from './routes/auth.routes';
+import { SESSION_LIMITS, type SessionLimits } from '#shared/config/session-limits';
+import { proxyList } from '#shared/config/trusted-proxies';
 import { flowsRoutes, runsRoutes, schedulesRoutes, webhooksRoutes } from './routes/flows.routes';
 import { callWebhook } from '#features/webhooks/call-webhook';
 import { foldersRoutes } from './routes/folders.routes';
@@ -30,10 +34,15 @@ import { CreateWorkspaceHandler, GetMeHandler, ListWorkspacesHandler } from '#fe
 
 export const WORKERS_CHECK_MS = 2000;
 
-export type AppOptions = McpRouteOptions & { git?: Partial<GitOptions> };
+export type AppOptions = McpRouteOptions & {
+    git?: Partial<GitOptions>;
+    session?: SessionLimits;
+    trustedProxies?: readonly string[];
+    now?: () => Date;
+};
 
 export function createApp(db: Database, environment: string, keyring?: Keyring, logger?: Logger, options: AppOptions = {}) {
-    const { git, ...mcp } = options;
+    const { git, session = SESSION_LIMITS, trustedProxies = [], now = () => new Date(), ...mcp } = options;
     const app = new Hono<AppEnv>();
     if (logger) {
         app.use('*', accessLog(logger));
@@ -79,7 +88,12 @@ export function createApp(db: Database, environment: string, keyring?: Keyring, 
     });
     app.all('/mcp', ...mcpRoute(db, keyring, mcp, gitConfig));
 
-    app.use('*', requestContext(db, keyring, gitConfig));
+    const local = isLocalServer(gitConfig);
+    if (!local) {
+        app.use('*', ownOriginOnWrites(mcp.editorUrl));
+    }
+    app.route('/auth', authRoutes(db, { limits: session, proxies: proxyList(trustedProxies), now, local }));
+    app.use('*', sessionAuth({ db, keyring, git: gitConfig }, session, now));
     app.get('/me', async c => toHttpResult(c, await new GetMeHandler().handle({}, c.get('useCase'))));
     app.get('/workspaces', async c => toHttpResult(c, await new ListWorkspacesHandler().handle(c.req.query(), c.get('useCase'))));
     app.post('/workspaces', async c =>

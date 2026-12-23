@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router';
+import { beginSession } from '@/auth/session';
 import { getCurrentWorkspace, type ApiError } from '@/lib/api';
 import { getMe } from './workspaces-api';
 import { roleAtLeast, type Me, type Membership } from './workspace';
@@ -20,7 +21,13 @@ export function MeProvider({ children }: { children: ReactNode }) {
     const [state, setState] = useState<MeState>({ status: 'loading' });
     const reload = useCallback(async () => {
         const result = await getMe();
-        setState(result.ok ? { status: 'ready', me: result.value } : { status: 'error', error: result.error });
+        if (result.ok) {
+            beginSession(result.value.id);
+            setState({ status: 'ready', me: result.value });
+        } else {
+            // read again and refused: the pages stay, with what they have not saved
+            setState(current => (current.status === 'ready' ? current : { status: 'error', error: result.error }));
+        }
     }, []);
     useEffect(() => {
         void reload();

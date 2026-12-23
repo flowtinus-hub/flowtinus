@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { repoFlowFromYaml, repoFlowToYaml } from '@flowtinus/core';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, insertMember, insertWorkspace, workspaceHandleOf, wsPath } from '../helpers/workspaces';
 import { commitFiles, createBranch, git } from '../helpers/git-repos';
 import { Keyring } from '#shared/crypto/keyring';
@@ -42,7 +43,7 @@ describe('the Environments page: every environment of the topology, as git says,
         const callAs = (user: string) => async (method: string, path: string, body?: unknown) => {
             const response = await app.request(wsPath(id, path), {
                 method,
-                headers: { 'x-user-id': user, 'content-type': 'application/json' },
+                headers: { ...(await signedIn(db, user)), 'content-type': 'application/json' },
                 body: body === undefined ? undefined : JSON.stringify(body),
             });
             return { status: response.status, body: (await response.json()) as any };

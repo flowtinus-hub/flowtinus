@@ -20,7 +20,15 @@ bun run dev                                           # api :5190, supervisor, e
 ```
 
 Open http://localhost:5180. On start the server applies the migrations and, with `SEED_DEV=true` (in
-`.env.example`), makes a `dev` workspace and its admin. Starting again changes neither.
+`.env.example`), makes a `dev` workspace and three users to sign in with:
+
+| Email                | Password               | In `dev`                   |
+| -------------------- | ---------------------- | -------------------------- |
+| `dev@example.com`    | `flowtinus-dev-admin`  | admin; also a server admin |
+| `editor@example.com` | `flowtinus-dev-editor` | editor                     |
+| `viewer@example.com` | `flowtinus-dev-viewer` | viewer                     |
+
+Starting again changes none of them: a password you changed stays changed.
 
 If your `.env` is from before `SEED_DEV`, add `SEED_DEV=true` to `flowtinus.server/.env`, and to the root `.env` if you
 run the server in Docker; a supervisor already in Kubernetes takes

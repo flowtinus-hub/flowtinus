@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { Keyring } from '#shared/crypto/keyring';
 import { openDatabase, type Database } from '#shared/database/database';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, insertMember, insertWorkspace, wsPath } from '../helpers/workspaces';
 import { createApp } from '../../api/app';
 
@@ -21,7 +22,7 @@ describe('roles in a workspace', () => {
     const as = async (user: string, method: string, path: string, body?: unknown) => {
         const response = await app.request(wsPath(workspaceId, path), {
             method,
-            headers: { 'x-user-id': user, 'content-type': 'application/json' },
+            headers: { ...(await signedIn(db, user)), 'content-type': 'application/json' },
             body: body === undefined ? undefined : JSON.stringify(body),
         });
         return { status: response.status, body: (await response.json()) as Record<string, any> };
@@ -73,7 +74,7 @@ describe('roles in a workspace', () => {
         ]) {
             expect({ path, status: (await as(viewer, 'GET', path)).status }).toEqual({ path, status: 200 });
         }
-        expect((await app.request('/runs', { headers: { 'x-user-id': viewer } })).status).toBe(200);
+        expect((await app.request('/runs', { headers: await signedIn(db, viewer) })).status).toBe(200);
         expect(JSON.stringify((await as(viewer, 'GET', '/secrets')).body)).not.toContain('never shown');
     });
 

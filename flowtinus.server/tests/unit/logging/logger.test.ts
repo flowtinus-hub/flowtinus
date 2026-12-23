@@ -1,3 +1,5 @@
+import { SEEDED_ADMIN, seedLocal } from '#shared/database/seed-dev';
+import { signedIn } from '../../helpers/signed-in';
 import { describe, expect, test } from 'bun:test';
 import { readAppSettings } from '#shared/config/app-settings';
 import { openDatabase } from '#shared/database/database';
@@ -54,13 +56,14 @@ describe('the server log', () => {
         const db = await openDatabase('memory://');
         try {
             const { logger, lines } = capture('json', 'debug');
+            await seedLocal(db);
             const app = createApp(db, 'DEV', undefined, logger);
             app.get('/boom', () => {
                 throw new Error('kaput');
             });
             await app.request('/health');
             await app.request('/projects');
-            await app.request('/boom', { headers: { 'x-user-id': 'u' } });
+            await app.request('/boom', { headers: await signedIn(db, SEEDED_ADMIN.id) });
             const events = lines.map(l => JSON.parse(l.line));
             expect(events.find(e => e.path === '/health')).toMatchObject({
                 level: 'debug',
@@ -70,7 +73,11 @@ describe('the server log', () => {
             });
             expect(events.find(e => e.path === '/projects')).toMatchObject({ level: 'warn', status_code: 401 });
             expect(events.find(e => e.msg === 'Unexpected error on GET /boom')).toMatchObject({ level: 'error', error: 'kaput' });
-            expect(events.find(e => e.msg === 'GET /boom 500')).toMatchObject({ level: 'error', status_code: 500, user_id: 'u' });
+            expect(events.find(e => e.msg === 'GET /boom 500')).toMatchObject({
+                level: 'error',
+                status_code: 500,
+                user_id: SEEDED_ADMIN.id,
+            });
         } finally {
             await db.close();
         }

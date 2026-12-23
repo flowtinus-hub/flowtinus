@@ -45,6 +45,9 @@ services:
       SEED_DEV: ${SEED_DEV:-}
       SEED_DEV_PAT: ${SEED_DEV_PAT:-}
       EDITOR_URL: ${EDITOR_URL:-}
+      SESSION_IDLE_DAYS: ${SESSION_IDLE_DAYS:-}
+      SESSION_MAX_DAYS: ${SESSION_MAX_DAYS:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       # empty with SEED_DEV=true: the fixed dev key, as `npm run start` (the secrets stored there still decrypt)
       SECRETS_KEYS: ${SECRETS_KEYS:-}
       WORKERS: ${WORKERS:-1}

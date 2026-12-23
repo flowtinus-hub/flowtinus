@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { Keyring } from '#shared/crypto/keyring';
 import { openDatabase, type Database } from '#shared/database/database';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, insertMember, insertWorkspace, workspaceHandleOf, wsPath } from '../helpers/workspaces';
 import { createApp } from '../../api/app';
 
@@ -18,7 +19,7 @@ describe('move a project to another workspace', () => {
     const call = async (workspace: string, method: string, path: string, body?: unknown, user = ANA) => {
         const response = await app.request(wsPath(workspace, path), {
             method,
-            headers: { 'x-user-id': user, 'content-type': 'application/json' },
+            headers: { ...(await signedIn(db, user)), 'content-type': 'application/json' },
             body: body === undefined ? undefined : JSON.stringify(body),
         });
         return { status: response.status, body: (await response.json()) as Record<string, any> };
