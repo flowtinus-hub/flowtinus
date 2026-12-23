@@ -6,3 +6,21 @@ export async function bodyWith(c: Context, fields: Record<string, string>): Prom
     const body = await jsonBody(c);
     return typeof body === 'object' && body !== null && !Array.isArray(body) ? { ...body, ...fields } : body;
 }
+
+/** null: larger than `max`, and not read any further */
+export async function bytesUpTo(c: Context, max: number): Promise<Uint8Array<ArrayBuffer> | null> {
+    if (Number(c.req.header('content-length')) > max) {
+        return null;
+    }
+
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for await (const chunk of c.req.raw.body ?? []) {
+        size += chunk.length;
+        if (size > max) {
+            return null;
+        }
+        chunks.push(chunk);
+    }
+    return new Uint8Array(Buffer.concat(chunks));
+}

@@ -6,10 +6,11 @@ import type { UseCaseHandler } from '#shared/use-cases/use-case-handler';
 import { requireRole } from '#shared/use-cases/require-role';
 import { fail, success, type UseCaseResult } from '#shared/use-cases/use-case-result';
 import { validate } from '#shared/use-cases/validate';
-import { and, asc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { recordIdentityEvent } from '#features/audit/identity-events';
 import { isServerAdmin } from '#features/users/server-admin';
 import { users } from '#features/users/user';
+import { userPhotos } from '#features/users/user-photo';
 import { membershipsOf, type Membership } from './memberships';
 import { workspaces, type Workspace } from './workspace';
 import { WORKSPACE_ROLES, workspaceMembers, type WorkspaceRole } from './workspace-member';
@@ -64,11 +65,23 @@ async function findWorkspace(ctx: UseCaseContext): Promise<Workspace | null> {
 /** the user's id may be any text (a dev login), not always a uuid: compared as text, so Postgres never rejects it */
 const userIs = (userId: string) => sql`${users.id}::text = ${userId}`;
 
-export type MeView = { id: string; name: string; email: string; handle: string; isAdmin: boolean; workspaces: Membership[] };
+export type MeView = {
+    id: string;
+    name: string;
+    email: string;
+    handle: string;
+    isAdmin: boolean;
+    photoVersion: string | null;
+    workspaces: Membership[];
+};
 
 export class GetMeHandler implements UseCaseHandler<MeView> {
     async handle(_input: unknown, ctx: UseCaseContext): Promise<UseCaseResult<MeView>> {
-        const [user] = await ctx.db.orm.select().from(users).where(userIs(ctx.userId));
+        const [user] = await ctx.db.orm
+            .select({ ...getTableColumns(users), photoVersion: userPhotos.version })
+            .from(users)
+            .leftJoin(userPhotos, eq(userPhotos.userId, users.id))
+            .where(userIs(ctx.userId));
         if (!user) {
             return fail('not-found', 'Unknown user.');
         }
@@ -79,6 +92,7 @@ export class GetMeHandler implements UseCaseHandler<MeView> {
             email: user.email,
             handle: user.handle,
             isAdmin: user.isAdmin,
+            photoVersion: user.photoVersion,
             workspaces: await membershipsOf(ctx.db, ctx.userId),
         });
     }
@@ -287,7 +301,7 @@ export class RestoreWorkspaceHandler implements UseCaseHandler<{ id: string }> {
     }
 }
 
-export type MemberView = { userId: string; name: string; email: string; role: WorkspaceRole; createdAt: Date };
+export type MemberView = { userId: string; name: string; email: string; role: WorkspaceRole; createdAt: Date; photoVersion: string | null };
 
 async function members(ctx: UseCaseContext): Promise<MemberView[]> {
     return ctx.db.orm
@@ -297,9 +311,11 @@ async function members(ctx: UseCaseContext): Promise<MemberView[]> {
             email: users.email,
             role: workspaceMembers.role,
             createdAt: workspaceMembers.createdAt,
+            photoVersion: userPhotos.version,
         })
         .from(workspaceMembers)
         .innerJoin(users, eq(users.id, workspaceMembers.userId))
+        .leftJoin(userPhotos, eq(userPhotos.userId, users.id))
         .where(eq(workspaceMembers.workspaceId, ctx.workspaceId))
         .orderBy(sql`lower(${users.name})`, asc(users.email));
 }
