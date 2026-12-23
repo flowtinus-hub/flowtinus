@@ -14,6 +14,7 @@
   "scripts": {
     "dev": "bun --watch api/server.ts",
     "migrate": "bun shared/database/migrate-cli.ts",
+    "setup-code": "bun api/setup-code-cli.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit"
   },

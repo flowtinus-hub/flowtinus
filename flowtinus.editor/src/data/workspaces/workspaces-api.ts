@@ -31,7 +31,7 @@ export async function listWorkspaces(status: 'active' | 'archived' = 'active'): 
     return result.ok ? { ok: true, value: result.value.items.map(toWorkspace) } : result;
 }
 
-/** only for an admin of the environment; who creates it becomes its admin */
+/** only for a server admin; who creates it becomes its admin */
 export const createWorkspace = (fields: NewWorkspace) =>
     api<{ id: string; handle: string }>('/workspaces', { method: 'POST', body: fields });
 

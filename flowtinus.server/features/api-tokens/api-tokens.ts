@@ -40,7 +40,7 @@ export const API_SCOPE_INFO: Record<ApiScope, string> = {
     'runs:read': "Read runs: their summaries, a component's envelopes, the list of runs.",
     'resources:read': "The names of the workspace's connections, variables and secrets (never a value); test a connection.",
     'resources:write': "Create the workspace's variables or change their values (never a secret).",
-    'workspaces:write': 'Create workspaces (only for an admin of the environment).',
+    'workspaces:write': 'Create workspaces (only for a server admin).',
 };
 
 export type ApiTokenOwner = { tokenId: string; userId: string; scopes: ApiScope[]; runScope: RunScope | null };

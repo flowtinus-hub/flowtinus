@@ -252,6 +252,14 @@ _Avoid_: Break-glass, root login, access recovery (a server admin does that one)
 A user who manages the server's users and creates its workspaces. It gives no access to a workspace's content: for that they add themselves to the workspace as an admin, which is recorded.
 _Avoid_: Superuser, root, environment admin, admin (alone, it is a workspace's)
 
+**Setup code**:
+A one-time code made by a command on the server itself, with which the first server admin is created. None is made once the server has had a server admin.
+_Avoid_: Setup token, setup link, invitation
+
+**Identity event**:
+The record that someone signed in or out, or that what someone may do changed: who did it, to whom, when, from where and whether it succeeded. Server admins read them in the audit, and nobody changes one.
+_Avoid_: Log, audit log entry
+
 ### Scripts
 
 **Handle**:

@@ -27,6 +27,7 @@ export type AppSettings = {
     editorUrl?: string;
     session: SessionLimits;
     trustedProxies: string[];
+    auditRetentionDays: number;
     /** the keys that encrypt the secrets (SECRETS_KEYS, the last one encrypts); empty = the fixed dev key, where appKeyring allows it */
     secretsKeys: KeyEntry[];
     gitClonesDir?: string;
@@ -44,7 +45,7 @@ export class AppSettingsError extends Error {
     override name = 'AppSettingsError';
 }
 
-function integer(name: string, value: string | undefined, fallback: number, min: number): number {
+function integer(name: string, value: string | undefined, fallback: number, min: number, max = Infinity): number {
     if (value === undefined || value.trim() === '') {
         return fallback;
     }
@@ -52,6 +53,10 @@ function integer(name: string, value: string | undefined, fallback: number, min:
     const n = Number(value);
     if (!Number.isInteger(n) || n < min) {
         throw new AppSettingsError(`${name} must be an integer >= ${min} (got "${value}").`);
+    }
+
+    if (n > max) {
+        throw new AppSettingsError(`${name} must be at most ${max} (got "${value}").`);
     }
 
     return n;
@@ -213,6 +218,7 @@ export function readAppSettings(env: Record<string, string | undefined> = proces
             publicUrl('EDITOR_URL', env.EDITOR_URL) ?? (hasDevDefaults({ seedDev, localRepo }) ? 'http://localhost:5180' : undefined),
         session: sessionLimits(env),
         trustedProxies: proxies(env.TRUSTED_PROXIES),
+        auditRetentionDays: integer('AUDIT_RETENTION_DAYS', env.AUDIT_RETENTION_DAYS, 365, 1, 36_500),
         secretsKeys: keys(env.SECRETS_KEYS),
         gitClonesDir: env.GIT_CLONES_DIR?.trim() || undefined,
         localRepo,

@@ -31,7 +31,7 @@ export type WorkspaceSummary = { projects: number; connections: number; secrets:
 /** a workspace of the user, as /me lists them */
 export type Membership = { workspaceId: string; handle: string; name: string; role: WorkspaceRole };
 
-/** who is using the editor: an admin of the environment creates workspaces */
+/** who is using the editor: a server admin creates workspaces */
 export type Me = { id: string; name: string; email: string; handle: string; isAdmin: boolean; workspaces: Membership[] };
 
 export type Member = { userId: string; name: string; email: string; role: WorkspaceRole; createdAt: Date };

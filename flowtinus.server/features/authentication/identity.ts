@@ -16,7 +16,7 @@ export interface SignInAdapter<Answer> {
     prove(answer: Answer): Promise<IdentityProof | null>;
 }
 
-export const contextOf = (identity: Identity, server: Pick<UseCaseContext, 'db' | 'keyring' | 'git'>): UseCaseContext => ({
+export const contextOf = (identity: Identity, server: Pick<UseCaseContext, 'db' | 'keyring' | 'git' | 'client'>): UseCaseContext => ({
     ...server,
     workspaceId: '',
     userId: identity.userId,

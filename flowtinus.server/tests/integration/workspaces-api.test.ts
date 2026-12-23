@@ -33,7 +33,7 @@ describe('workspaces and their members', () => {
         expect(me.body).toMatchObject({ id: SEEDED_ADMIN.id, isAdmin: true, workspaces: [{ handle: 'dev', name: 'Dev', role: 'admin' }] });
     });
 
-    test('only an admin of the environment creates a workspace, and becomes its admin; the handle is checked and unique', async () => {
+    test('only a server admin creates a workspace, and becomes its admin; the handle is checked and unique', async () => {
         const created = await dev('POST', '/workspaces', { handle: 'mydevworkspace', name: 'My dev workspace' });
         expect(created).toMatchObject({ status: 201, body: { handle: 'mydevworkspace' } });
         expect((await dev('GET', '/w/mydevworkspace')).body).toMatchObject({ name: 'My dev workspace', role: 'admin', icon: 'layers' });

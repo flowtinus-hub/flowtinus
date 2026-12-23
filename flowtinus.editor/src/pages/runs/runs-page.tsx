@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ChevronRight, History, Layers, LoaderCircle, RotateCw, Search, TriangleAlert, X } from 'lucide-react';
+import { FILTER_SELECT } from '@/components/filter-toolbar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
@@ -11,15 +12,13 @@ import { listProjects } from '@/data/projects/projects-api';
 import { rerunRun } from '@/data/runs/runs-api';
 import { useRunNumbers, useRunPage } from '@/data/runs/use-runs';
 import { descendants, findIn, isOpen, rootOf, RUN_PERIOD_LABEL, runTree, type RunFilter, type RunPeriod, type RunSummary, type RunTrigger } from '@/data/runs/run-history';
+import { useDelayedSearch } from '@/hooks/use-delayed-search';
 import { useResource } from '@/data/use-resource';
 import { useMe } from '@/data/workspaces/use-workspace';
 import { cn } from '@/lib/utils';
 import { RunList } from './run-list';
 import { RunOverview } from './run-overview';
 import { duration, StatusIcon, TRIGGER_LABEL } from './run-status';
-
-const SELECT =
-    'h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-input/30';
 
 /** the statuses the strip above the list filters by */
 const STRIP: RunFilter['status'][] = ['all', 'running', 'queued', 'problems', 'completed'];
@@ -49,9 +48,6 @@ function filterOf(params: URLSearchParams): RunFilter & { period: RunPeriod } {
 // sets the time again whenever the list changes, would see a new one each time and never stop
 const NO_RUNS: RunSummary[] = [];
 const NO_TREE_SIZES: Record<string, number> = {};
-
-/** the search waits this long after the last key before it asks the server (Enter asks at once) */
-const SEARCH_DELAY_MS = 400;
 
 /** the search as a run id, or its start (8 hex digits or more): then the run with it is the one chosen */
 export function idSearch(search: string): string | undefined {
@@ -128,16 +124,8 @@ export function RunsPage() {
     const selected = root && selectedId ? findIn(root, selectedId) : undefined;
     const treeSize = root ? (treeSizes[root.id] ?? 0) : 0;
 
-    // the search box: typed here, in the URL (and asked of the server) once typing stops, or on Enter
-    const [search, setSearch] = useState(filter.search);
-    useEffect(() => setSearch(filter.search), [filter.search]);
-    useEffect(() => {
-        if (search === filter.search) {
-            return;
-        }
-        const timer = setTimeout(() => applySearch(search), SEARCH_DELAY_MS);
-        return () => clearTimeout(timer);
-    });
+    // in the URL (and asked of the server) once typing stops, or on Enter
+    const [search, setSearch] = useDelayedSearch(filter.search, applySearch);
 
     const set = (changes: Record<string, string | undefined>, replace = false) => {
         setChosen(null);
@@ -223,7 +211,7 @@ export function RunsPage() {
                     <select
                         aria-label="Period"
                         title="The numbers and the runs listed: the ones of this period"
-                        className={SELECT}
+                        className={FILTER_SELECT}
                         value={filter.period}
                         onChange={event => set({ period: event.target.value })}
                     >
@@ -348,7 +336,7 @@ export function RunsPage() {
                             </form>
                             <select
                                 aria-label="Workspace"
-                                className={SELECT}
+                                className={FILTER_SELECT}
                                 value={filter.workspace}
                                 onChange={event => set({ workspace: event.target.value, project: '' })}
                             >
@@ -361,7 +349,7 @@ export function RunsPage() {
                             </select>
                             <select
                                 aria-label="Project"
-                                className={SELECT}
+                                className={FILTER_SELECT}
                                 disabled={!filter.workspace}
                                 title={filter.workspace ? undefined : 'Choose a workspace first'}
                                 value={filter.projectId}
@@ -376,7 +364,7 @@ export function RunsPage() {
                             </select>
                             <select
                                 aria-label="Trigger"
-                                className={SELECT}
+                                className={FILTER_SELECT}
                                 value={filter.trigger}
                                 onChange={event => set({ trigger: event.target.value })}
                             >
