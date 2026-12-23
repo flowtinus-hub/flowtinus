@@ -30,7 +30,8 @@ export async function openSession(
 
 export async function findSession(db: Database, value: string, limits: SessionLimits, now: Date): Promise<SessionIdentity | null> {
     const [row] = await db.query<{ id: string; user_id: string; authenticated_at: Date }>(
-        'SELECT id, user_id, authenticated_at FROM sessions WHERE token_hash = $1 AND last_used_at > $2 AND created_at > $3',
+        `SELECT s.id, s.user_id, s.authenticated_at FROM sessions s JOIN users u ON u.id = s.user_id AND u.status = 'active'
+          WHERE s.token_hash = $1 AND s.last_used_at > $2 AND s.created_at > $3`,
         [hashOf(value), ...oldestAlive(limits, now)],
     );
     return row ? { userId: row.user_id, sessionId: row.id, authenticatedAt: new Date(row.authenticated_at) } : null;
@@ -83,14 +84,19 @@ export async function listSessions(
 export async function endSessions(
     db: Database,
     userId: string,
-    which: { only: string } | { except: string },
+    which: { only: string } | { except: string } | 'all',
     request: RequestContext,
+    by = userId,
 ): Promise<number> {
-    const [condition, id] = 'only' in which ? ['id = $2', which.only] : ['id <> $2', which.except];
+    const others = which === 'all' || 'except' in which;
+    const id = which === 'all' ? null : 'only' in which ? which.only : which.except;
     return db.transaction(async tx => {
-        const ended = await tx.query(`DELETE FROM sessions WHERE user_id = $1 AND ${condition} RETURNING id`, [userId, id]);
+        const ended = await tx.query(
+            `DELETE FROM sessions WHERE user_id = $1 AND ${others ? 'id IS DISTINCT FROM' : 'id ='} $2::uuid RETURNING id`,
+            [userId, id],
+        );
         for (const _ of ended) {
-            await recordSessionEnded(tx, { of: userId, by: userId }, request);
+            await recordSessionEnded(tx, { of: userId, by }, request);
         }
         return ended.length;
     });

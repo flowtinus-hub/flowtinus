@@ -1,13 +1,12 @@
-import type { ReactNode } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
-import { ChevronLeft, ChevronRight, RotateCw, ScrollText } from 'lucide-react';
-import { FILTER_SELECT, NoMatch } from '@/components/filter-toolbar';
+import { RotateCw, ScrollText } from 'lucide-react';
+import { Filter, FILTER_SELECT, NoMatch } from '@/components/filter-toolbar';
+import { Pages } from '@/components/pages';
 import { ResourceView } from '@/components/resource-view';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { listEvents } from '@/data/audit/audit-api';
-import { ACTION_LABEL, type EventFilter, type EventPage, type IdentityEvent } from '@/data/audit/identity-event';
+import { ACTION_LABEL, type EventFilter, type IdentityEvent } from '@/data/audit/identity-event';
 import { useResource } from '@/data/use-resource';
 import { useDelayedSearch } from '@/hooks/use-delayed-search';
 import { browserName } from '@/lib/browser-name';
@@ -135,23 +134,14 @@ export function AuditPage() {
                             <EventTable events={value.items} />
                             <Pages
                                 value={value}
+                                back="Newer"
+                                forward="Older"
                                 onPage={page => setFilters(page > 1 ? { page: String(page), upTo: value.upTo ?? '' } : { page: '' })}
                             />
                         </>
                     )
                 }
             </ResourceView>
-        </div>
-    );
-}
-
-function Filter({ id, label, children }: { id: string; label: string; children: ReactNode }) {
-    return (
-        <div className="grid gap-1.5">
-            <Label htmlFor={id} className="text-xs text-muted-foreground">
-                {label}
-            </Label>
-            {children}
         </div>
     );
 }
@@ -250,28 +240,11 @@ function About({ event }: { event: IdentityEvent }) {
                     {details.from ?? 'no role'} → {details.to ?? 'no role'} in {workspace.name}
                 </span>
             )}
+            {event.action === 'email-changed' && (
+                <span className="block text-xs text-muted-foreground">
+                    {details.from} → {details.to}
+                </span>
+            )}
         </>
-    );
-}
-
-function Pages({ value, onPage }: { value: EventPage; onPage: (page: number) => void }) {
-    const { page } = value;
-    const last = Math.max(1, Math.ceil(value.total / value.pageSize));
-    const first = (page - 1) * value.pageSize + 1;
-    return (
-        <nav aria-label="Pages" className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
-            <span className="tabular-nums">
-                {first} to {first + value.items.length - 1} of {value.total.toLocaleString('en-US')}
-            </span>
-            <span className="flex items-center gap-2 tabular-nums">
-                <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>
-                    <ChevronLeft /> Newer
-                </Button>
-                Page {page} of {last}
-                <Button variant="outline" size="sm" disabled={page >= last} onClick={() => onPage(page + 1)}>
-                    Older <ChevronRight />
-                </Button>
-            </span>
-        </nav>
     );
 }

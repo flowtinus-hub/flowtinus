@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Archive, ArchiveRestore, Trash, Users } from 'lucide-react';
 import { WORKSPACES_PATH } from '@/app/paths';
 import { ConfirmDialog, type ConfirmTarget } from '@/components/confirm-dialog';
+import { UserStatusBadge } from '@/components/user-status-badge';
 import { ResourceView } from '@/components/resource-view';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -175,7 +176,10 @@ function Members({ handle, readOnly }: { handle: string; readOnly: boolean }) {
                         {list.map(member => (
                             <li key={member.userId} className="flex items-center gap-3 px-4 py-2 text-sm">
                                 <div className="grid min-w-0 flex-1">
-                                    <span className="truncate font-medium">{member.name}</span>
+                                    <span className="flex items-center gap-2">
+                                        <span className="truncate font-medium">{member.name}</span>
+                                        {member.status !== 'active' && <UserStatusBadge status={member.status} />}
+                                    </span>
                                     <span className="truncate text-xs text-muted-foreground">{member.email}</span>
                                 </div>
                                 {readOnly ? (
@@ -221,7 +225,9 @@ function Members({ handle, readOnly }: { handle: string; readOnly: boolean }) {
             {!readOnly && (
                 <form onSubmit={add} className="flex flex-wrap items-end gap-2">
                     <div className="grid flex-1 gap-2">
-                        <Label htmlFor="member-email">Add a member (a user of this environment, by email)</Label>
+                        <Label htmlFor="member-email">
+                            Add a member (a user of this server, by email; they may be invited and not have signed in yet)
+                        </Label>
                         <Input id="member-email" type="email" value={email} onChange={e => setEmail(e.target.value)} />
                     </div>
                     <select

@@ -41,7 +41,8 @@ the token at the next start, and a token you revoked stays revoked until you cha
 
 **Access tokens page** (the editor's sidebar, `/tokens`; the API's `GET /tokens`, `POST /tokens`,
 `POST /tokens/:id/revoke`): each user makes, sees and revokes **their own** tokens (a token is its user's, not a
-workspace's; another user's is not found). A new token gets a name, its scopes (each one says what it allows), how long
+workspace's; another user's is not found). When a server admin deactivates the user, their tokens are refused at once and
+never come back. A new token gets a name, its scopes (each one says what it allows), how long
 it lasts (none, 30 or 90 days, a year) and, with `runs:execute`, what it may run for real: any flow (each run with the
 user's approval) or only some folders (with their subfolders) and flows, picked in the tree of a project of any of the
 user's workspaces (its **run scope**, `api_tokens.run_scope`, migration 24; see below). Its value is shown once, when it

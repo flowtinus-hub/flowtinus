@@ -59,7 +59,7 @@ export class PasswordAdapter implements SignInAdapter<{ email: string; password:
     async prove({ email, password }: { email: string; password: string }): Promise<PasswordProof | null> {
         const text = normalized(password);
         const [row] = await this.db.query<{ id: string; hash: string }>(
-            'SELECT u.id, p.hash FROM users u JOIN user_passwords p ON p.user_id = u.id WHERE lower(u.email) = lower($1)',
+            "SELECT u.id, p.hash FROM users u JOIN user_passwords p ON p.user_id = u.id WHERE lower(u.email) = lower($1) AND u.status = 'active'",
             [email],
         );
         // verified against a hash no user has too: an unknown email must not answer sooner

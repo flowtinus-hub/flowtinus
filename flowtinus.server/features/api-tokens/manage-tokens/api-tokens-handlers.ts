@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { recordIdentityEvent } from '#features/audit/identity-events';
+import { staysActive } from '#features/users/user-life';
 import type { Database } from '#shared/database/database';
 import type { UseCaseContext } from '#shared/use-cases/use-case-context';
 import type { UseCaseHandler } from '#shared/use-cases/use-case-handler';
 import { fail, success, type UseCaseResult } from '#shared/use-cases/use-case-result';
 import { validate } from '#shared/use-cases/validate';
-import { API_SCOPE_INFO, API_SCOPES, insertApiToken, newApiToken, type ApiScope } from '../api-tokens';
+import { API_SCOPE_INFO, API_SCOPES, insertApiToken, newApiToken, revokeApiTokens, type ApiScope } from '../api-tokens';
 import { readRunScope, RunScopeInput, type RunScope } from '../run-scope';
 
 export const MAX_TOKEN_DAYS = 3650;
@@ -166,9 +167,6 @@ export class ListApiTokensHandler implements UseCaseHandler<ApiTokenList> {
     }
 }
 
-const recordTokenEvent = (db: Database, ctx: UseCaseContext, action: 'token-created' | 'token-revoked', id: string) =>
-    recordIdentityEvent(db, { action, actor: { userId: ctx.userId }, target: { type: 'token', id }, client: ctx.client });
-
 export class CreateApiTokenHandler implements UseCaseHandler<ApiTokenView & { token: string }> {
     async handle(input: unknown, ctx: UseCaseContext): Promise<UseCaseResult<ApiTokenView & { token: string }>> {
         const parsed = validate(CreateApiTokenCommand, input);
@@ -189,6 +187,9 @@ export class CreateApiTokenHandler implements UseCaseHandler<ApiTokenView & { to
 
         const { token } = newApiToken();
         const id = await ctx.db.transaction(async tx => {
+            if (!(await staysActive(tx, ctx.userId))) {
+                return null;
+            }
             const made = await insertApiToken(tx, {
                 userId: ctx.userId,
                 name,
@@ -197,9 +198,18 @@ export class CreateApiTokenHandler implements UseCaseHandler<ApiTokenView & { to
                 runScope: runScope ?? null,
                 expiresAt: expiresInDays ? new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000) : null,
             });
-            await recordTokenEvent(tx, ctx, 'token-created', made);
+            await recordIdentityEvent(tx, {
+                action: 'token-created',
+                actor: { userId: ctx.userId },
+                target: { type: 'token', id: made },
+                client: ctx.client,
+            });
             return made;
         });
+        if (id === null) {
+            return fail('forbidden', 'Only an active user can make a token.');
+        }
+
         const [row] = await ctx.db.query<Row>(`SELECT ${COLUMNS} FROM api_tokens WHERE id = $1`, [id]);
         const [view] = await tokenViews(ctx.db, ctx.userId, [row!]);
         return success({ ...view!, token });
@@ -213,16 +223,8 @@ export class RevokeApiTokenHandler implements UseCaseHandler<{ id: string }> {
             return parsed;
         }
 
-        const row = await ctx.db.transaction(async tx => {
-            const [revoked] = await tx.query<{ id: string }>(
-                'UPDATE api_tokens SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING id',
-                [parsed.value.id, ctx.userId],
-            );
-            if (revoked) {
-                await recordTokenEvent(tx, ctx, 'token-revoked', revoked.id);
-            }
-            return revoked;
-        });
-        return row ? success({ id: row.id }) : fail('not-found', 'Token not found.');
+        const { id } = parsed.value;
+        const revoked = await revokeApiTokens(ctx.db, ctx.userId, { only: id }, { by: ctx.userId, client: ctx.client });
+        return revoked > 0 ? success({ id }) : fail('not-found', 'Token not found.');
     }
 }

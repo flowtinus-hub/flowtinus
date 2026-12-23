@@ -13,6 +13,19 @@ export const IDENTITY_ACTIONS = [
     'sign-in-wait',
     'setup-code-created',
     'setup',
+    'invitation-created',
+    'invitation-resent',
+    'invitation-corrected',
+    'invitation-cancelled',
+    'invitation-accepted',
+    'recovery-created',
+    'recovery-used',
+    'email-changed',
+    'user-deactivated',
+    'user-reactivated',
+    'server-admin-given',
+    'server-admin-taken',
+    'workspace-entered',
 ] as const;
 
 export type IdentityAction = (typeof IDENTITY_ACTIONS)[number];

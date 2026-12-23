@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { isServerAdmin } from '#features/users/server-admin';
+import { requireServerAdmin } from '#features/users/server-admin';
 import type { UseCaseContext } from '#shared/use-cases/use-case-context';
 import type { UseCaseHandler } from '#shared/use-cases/use-case-handler';
-import { fail, success, type UseCaseResult } from '#shared/use-cases/use-case-result';
+import { success, type UseCaseResult } from '#shared/use-cases/use-case-result';
 import { plainText, validate } from '#shared/use-cases/validate';
 import { EVENT_RESULTS, IDENTITY, IDENTITY_ACTIONS, type EventResult, type IdentityAction } from './identity-events';
 
@@ -100,8 +100,9 @@ const MATCHES = `WITH people AS (
 
 export class ListEventsHandler implements UseCaseHandler<EventPage> {
     async handle(input: unknown, ctx: UseCaseContext): Promise<UseCaseResult<EventPage>> {
-        if (!(await isServerAdmin(ctx.db, ctx.userId))) {
-            return fail('forbidden', 'Only a server admin can read the audit.');
+        const denied = await requireServerAdmin(ctx.db, ctx.userId, 'read the audit');
+        if (denied) {
+            return denied;
         }
 
         const parsed = validate(ListEventsQuery, input);

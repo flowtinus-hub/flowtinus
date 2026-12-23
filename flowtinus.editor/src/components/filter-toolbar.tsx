@@ -1,10 +1,23 @@
+import type { ReactNode } from 'react';
 import { Search, X } from 'lucide-react';
 import { SegmentedControl } from '@/components/segmented-control';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 export const FILTER_SELECT =
     'h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-input/30';
+
+export function Filter({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+    return (
+        <div className="grid gap-1.5">
+            <Label htmlFor={id} className="text-xs text-muted-foreground">
+                {label}
+            </Label>
+            {children}
+        </div>
+    );
+}
 
 type Props<K extends string> = {
     /** e.g. "Search connections" */

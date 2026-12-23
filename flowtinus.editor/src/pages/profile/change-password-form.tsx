@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ConfirmDialog, type ConfirmTarget } from '@/components/confirm-dialog';
+import { PasswordField } from '@/components/password-field';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { changePassword } from '@/data/sessions/sessions-api';
 import type { ApiResult } from '@/lib/api';
 
@@ -70,39 +69,5 @@ export function ChangePasswordForm({ email, onChange }: Props) {
             </div>
             <ConfirmDialog target={confirm} onClose={() => setConfirm(null)} />
         </form>
-    );
-}
-
-function PasswordField({
-    id,
-    label,
-    value,
-    error,
-    onChange,
-}: {
-    id: string;
-    label: string;
-    value: string;
-    error?: string;
-    onChange: (value: string) => void;
-}) {
-    return (
-        <div className="grid gap-2">
-            <Label htmlFor={id}>{label}</Label>
-            <Input
-                id={id}
-                type="password"
-                autoComplete="new-password"
-                value={value}
-                aria-invalid={Boolean(error)}
-                aria-describedby={error ? `${id}-error` : undefined}
-                onChange={event => onChange(event.target.value)}
-            />
-            {error && (
-                <p id={`${id}-error`} className="text-sm text-destructive">
-                    {error}
-                </p>
-            )}
-        </div>
     );
 }

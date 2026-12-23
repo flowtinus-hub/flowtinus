@@ -48,6 +48,7 @@ describe('sign in with an email and a password', () => {
         ana = await insertMember(db, workspaceId, { id: crypto.randomUUID(), name: 'Ana Silva' });
         bia = await insertMember(db, workspaceId, { id: crypto.randomUUID(), name: 'Bia', role: 'viewer' });
         await db.query("UPDATE users SET email = id::text || '@old.example.com' WHERE email IN ('ana@example.com', 'bia@example.com')");
+        await db.exec('DELETE FROM user_emails e USING users u WHERE u.id = e.user_id AND u.email <> e.email');
         await db.query("UPDATE users SET email = 'ana@example.com' WHERE id = $1", [ana]);
         await db.query("UPDATE users SET email = 'bia@example.com' WHERE id = $1", [bia]);
         expect(await setPassword(db, ana, PASSWORD)).toMatchObject({ ok: true });

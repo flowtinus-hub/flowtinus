@@ -236,6 +236,10 @@ _Avoid_: Login, token (a personal access token is an agent's)
 Proving again who one is, inside a session, before a sensitive action: one is asked for when the last proof is more than 10 minutes old. Using the session is not a proof, and a reauthentication opens no new session.
 _Avoid_: Sign-in (that opens a session), re-login, sudo mode
 
+**Invitation**:
+A one-time link a server admin makes and sends to a person, who becomes a user of the server by using it. A new one voids the one before.
+_Avoid_: Sign-up, registration, setup code (that makes the first server admin)
+
 **Invited user**:
 A user made by a server admin who has not signed in yet. They may already be a member of workspaces, but do not count as an active admin of anything.
 _Avoid_: Pending user, guest
@@ -243,6 +247,10 @@ _Avoid_: Pending user, guest
 **Deactivated user**:
 A user who can no longer enter, with their authorship and their places in workspaces kept. What they set up (schedules, webhooks, deployments) goes on: it is the workspace's.
 _Avoid_: Deleted user, blocked user, disabled user
+
+**Earlier email**:
+An email a user had before a server admin changed it. It stays theirs, and only gives git commits their author: nobody signs in, is found or is added to a workspace by it.
+_Avoid_: Alias, secondary email, old email
 
 **Access recovery**:
 A one-time link a server admin makes for a user who cannot sign in, to set a password or link an external identity, whichever the server allows.

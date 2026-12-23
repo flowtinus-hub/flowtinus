@@ -1,5 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
+import { recordIdentityEvent } from '#features/audit/identity-events';
 import type { Database } from '#shared/database/database';
+import type { RequestClient } from '#shared/use-cases/use-case-context';
 import { fail, type UseCaseResult } from '#shared/use-cases/use-case-result';
 import { readRunScope, RunScopeInput, type RunScope } from './run-scope';
 
@@ -74,7 +76,8 @@ export async function findApiToken(db: Database, token: string, now = new Date()
 
     const hash = hashApiToken(token);
     const [row] = await db.query<Row>(
-        'SELECT id, user_id, token_hash, scopes, expires_at, revoked_at, last_used_at, run_scope FROM api_tokens WHERE token_hash = $1',
+        `SELECT t.id, t.user_id, t.token_hash, t.scopes, t.expires_at, t.revoked_at, t.last_used_at, t.run_scope
+           FROM api_tokens t JOIN users u ON u.id::text = t.user_id AND u.status = 'active' WHERE t.token_hash = $1`,
         [hash],
     );
     // the hash found by the index, compared again in constant time
@@ -99,6 +102,25 @@ export async function findApiToken(db: Database, token: string, now = new Date()
 
 export function requireScope(scopes: readonly ApiScope[], scope: ApiScope): UseCaseResult<never> | null {
     return scopes.includes(scope) ? null : fail('forbidden', `This token does not have the scope ${scope}.`);
+}
+
+export async function revokeApiTokens(
+    db: Database,
+    userId: string,
+    which: { only: string } | 'all',
+    { by, client, at }: { by: string; client?: RequestClient; at?: Date },
+): Promise<number> {
+    const [condition, ids] = which === 'all' ? ['true', []] : ['id = $2', [which.only]];
+    return db.transaction(async tx => {
+        const revoked = await tx.query<{ id: string }>(
+            `UPDATE api_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL AND ${condition} RETURNING id`,
+            [userId, ...ids],
+        );
+        for (const { id } of revoked) {
+            await recordIdentityEvent(tx, { action: 'token-revoked', actor: { userId: by }, target: { type: 'token', id }, client, at });
+        }
+        return revoked.length;
+    });
 }
 
 /** Over an existing id, the same value stays revoked if it was; only a new one lifts the revocation. */

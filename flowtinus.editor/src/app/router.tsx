@@ -18,7 +18,10 @@ import { WorkspacesPage } from '@/pages/workspaces/workspaces-page';
 import { SignInPage } from '@/pages/sign-in/sign-in-page';
 import { SetupPage } from '@/pages/setup/setup-page';
 import { AuditPage } from '@/pages/audit/audit-page';
-import { AUDIT_PATH, SETUP_PATH, SIGN_IN_PATH } from './paths';
+import { InvitePage, RecoverPage } from '@/pages/link/link-pages';
+import { ServerWorkspacesPage } from '@/pages/server-workspaces/server-workspaces-page';
+import { UsersPage } from '@/pages/users/users-page';
+import { AUDIT_PATH, INVITE_PATH, RECOVER_PATH, SERVER_WORKSPACES_PATH, SETUP_PATH, SIGN_IN_PATH, USERS_PATH } from './paths';
 import { HomeRedirect, WorkspaceScope } from './workspace-scope';
 
 /**
@@ -58,6 +61,8 @@ const pages: RouteObject[] = [
             { path: 'tokens', element: <TokensPage /> },
             { path: 'profile', element: <ProfilePage /> },
             { path: AUDIT_PATH, element: <AuditPage /> },
+            { path: USERS_PATH, element: <UsersPage /> },
+            { path: SERVER_WORKSPACES_PATH, element: <ServerWorkspacesPage /> },
         ],
     },
     {
@@ -70,5 +75,7 @@ const pages: RouteObject[] = [
 export const router = createBrowserRouter([
     { path: SIGN_IN_PATH, element: <SignInPage isPage={pathname => matchRoutes(pages, pathname) !== null} /> },
     { path: SETUP_PATH, element: <SetupPage /> },
+    { path: INVITE_PATH, element: <InvitePage /> },
+    { path: RECOVER_PATH, element: <RecoverPage /> },
     { element: <SignedIn />, children: pages },
 ]);

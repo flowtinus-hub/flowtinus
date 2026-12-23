@@ -1,3 +1,4 @@
+import { staysActive } from '#features/users/user-life';
 import type { Database } from '#shared/database/database';
 import type { RequestContext } from '#shared/use-cases/use-case-context';
 import { PASSWORD_METHOD, PasswordAdapter, type PasswordProof } from './password';
@@ -29,10 +30,12 @@ async function provePassword(
     return { allowed: true, proof, waits: [] };
 }
 
-/** null: the password proved was changed meanwhile */
+/** null: the password proved was changed, or the user deactivated, meanwhile */
 async function whilePasswordStands<T>(db: Database, { who, hash }: PasswordProof, work: (tx: Database) => Promise<T>): Promise<T | null> {
     return db.transaction(async tx => {
-        await tx.query('SELECT 1 FROM users WHERE id = $1 FOR SHARE', [who.userId]);
+        if (!(await staysActive(tx, who.userId))) {
+            return null;
+        }
         // a statement of its own: one that waited for the lock would still see the hash from before the wait
         const same = await tx.query('SELECT 1 FROM user_passwords WHERE user_id = $1 AND hash = $2', [who.userId, hash]);
         return same.length > 0 ? work(tx) : null;

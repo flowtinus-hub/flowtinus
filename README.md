@@ -55,8 +55,29 @@ docker compose exec server bun flowtinus.server/api/setup-code-cli.ts   # the se
 
 The code is valid for 1 hour and works once; a new one voids it. No code is made once the server has had a server admin.
 
+## Users
+
+A server admin manages the users at `/admin/users`:
+
+- **Invite** a person: you get a link to send them, valid for 7 days, with which they choose a password. No email is sent
+  by the server. Until they use it they can already be added to workspaces. A new link voids the one before, and correcting
+  the email of an invitation makes a new one.
+- **Access recovery link**, for someone who cannot sign in: valid for 1 hour. Using it sets a new password and ends all
+  their sessions.
+- **Change the email**: the earlier one stays theirs, only so that git commits made with it still have their author.
+- **Deactivate**: their sessions, access tokens and links end at once and for good. Their schedules, webhooks and
+  deployments go on. Reactivated, they have the workspaces and the password they had.
+- **Server admin**: given and taken. The last active one can be neither demoted nor deactivated.
+
+Each link is shown once, to who made it, and works once. Nobody is ever deleted.
+
+A server admin has no access to what a workspace holds. `/admin/workspaces` shows every workspace with its members only;
+to go in, a server admin enters it as an admin, which its members see and the audit records.
+
+## Audit
+
 Server admins read who signed in and who changed what at `/admin/audit`. The server removes the events older than
-`AUDIT_RETENTION_DAYS` (365 by default). A local server has neither page.
+`AUDIT_RETENTION_DAYS` (365 by default). A local server has no sign-in, so it has none of these pages.
 
 ## Supervisors in Kubernetes (optional)
 

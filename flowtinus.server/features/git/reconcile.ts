@@ -100,7 +100,7 @@ export async function applyCommit(
 const logReconcile = (ctx: UseCaseContext, commit: string, outcome: LoggedOutcome) =>
     ctx.db.query('INSERT INTO git_reconciles (workspace_id, sha, outcome) VALUES ($1, $2, $3)', [ctx.workspaceId, commit, outcome]);
 
-// the commit's author is the app user with that email, if there is one
+// the commit's author is the app user who has, or had, that email, if there is one
 async function recordCommit(ctx: UseCaseContext, remote: GitRemote, commit: string): Promise<string | null> {
     const [name, email, at, message] = (await remote.run(['show', '-s', '--format=%an%x00%ae%x00%aI%x00%B', commit])).split('\0');
     await ctx.db.query(
@@ -108,7 +108,7 @@ async function recordCommit(ctx: UseCaseContext, remote: GitRemote, commit: stri
          ON CONFLICT DO NOTHING`,
         [ctx.workspaceId, commit, (message ?? '').trim(), name, email, at],
     );
-    const [user] = await ctx.db.query<{ id: string }>('SELECT id FROM users WHERE lower(email) = lower($1)', [email]);
+    const [user] = await ctx.db.query<{ id: string }>('SELECT user_id AS id FROM user_emails WHERE lower(email) = lower($1)', [email]);
     return user?.id ?? null;
 }
 

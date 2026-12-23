@@ -55,6 +55,7 @@ describe('live sessions and reauthentication', () => {
         clock = Date.parse('2026-12-01T12:00:00Z');
         await db.query('DELETE FROM sign_in_attempts');
         await db.query("UPDATE users SET email = id::text || '@old.example.com'");
+        await db.exec('DELETE FROM user_emails e USING users u WHERE u.id = e.user_id AND u.email <> e.email');
         workspaceId = crypto.randomUUID();
         await insertWorkspace(db, workspaceId);
         ana = await insertMember(db, workspaceId, { id: crypto.randomUUID(), name: 'Ana Silva' });

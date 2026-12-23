@@ -50,7 +50,8 @@ export async function seedDev(db: Database, pat = process.env.SEED_DEV_PAT || DE
     for (const member of SEEDED_MEMBERS) {
         await db.query(
             `WITH made AS (
-               INSERT INTO users (id, name, email) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING id
+               INSERT INTO users (id, name, email) SELECT $1, $2, $3::text
+                WHERE NOT EXISTS (SELECT 1 FROM user_emails WHERE lower(email) = lower($3::text)) ON CONFLICT DO NOTHING RETURNING id
              )
              INSERT INTO workspace_members (workspace_id, user_id, role) SELECT $4, id, $5 FROM made`,
             [member.id, member.name, member.email, DEV_WORKSPACE_ID, member.role],

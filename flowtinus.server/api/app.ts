@@ -112,7 +112,7 @@ export function createApp(db: Database, environment: string, keyring?: Keyring, 
     );
     app.route('/runs', runsRoutes(streamCheckMs));
     app.route('/tokens', tokensRoutes(recent));
-    app.route('/admin', adminRoutes(local));
+    app.route('/admin', adminRoutes({ local, now, recent }));
     app.get('/workers', async c => toHttpResult(c, await new ListSupervisorsHandler(environment).handle({}, c.get('useCase'))));
     // the same, live (SSE): "workers" with all of it when it opens and whenever it changes (looked at every WORKERS_CHECK_MS;
     // the supervisors' heartbeats change it every few seconds, so it also says the stream is alive)

@@ -1,10 +1,10 @@
-import { Check, ChevronsUpDown, FolderKanban, History, KeyRound, LayoutGrid, Plug, Plus, Settings, TriangleAlert, GitPullRequest, CirclePause, Layers, ScrollText } from 'lucide-react';
+import { Check, ChevronsUpDown, FolderKanban, History, KeyRound, LayoutGrid, Plug, Plus, Settings, TriangleAlert, GitPullRequest, CirclePause, Layers, ScrollText, Users, Boxes } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { arrivedCount, CHANGES_CHANGED, GIT_STATUS_CHANGED, gitAhead, listArrivedDisabled, ONLY_PULL_REQUESTS, TREE_APPLIED, TRIGGERS_SWITCHED, type GitStatus } from '@/data/git/git-api';
 import { NavLink, useLocation, useNavigate } from 'react-router';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarRail, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
-import { AUDIT_PATH, connectionsPath, environmentsPath, projectsPath, RUNS_PATH, secretsPath, WORKERS_PATH, workspaceSettingsPath, WORKSPACES_PATH } from '@/app/paths';
+import { AUDIT_PATH, connectionsPath, environmentsPath, projectsPath, RUNS_PATH, secretsPath, SERVER_WORKSPACES_PATH, USERS_PATH, WORKERS_PATH, workspaceSettingsPath, WORKSPACES_PATH } from '@/app/paths';
 import { useMe, useMenuWorkspace } from '@/data/workspaces/use-workspace';
 import { ROLE_LABEL, type Membership } from '@/data/workspaces/workspace';
 import { NewWorkspaceDialog } from '@/pages/workspaces/new-workspace-dialog';
@@ -161,7 +161,7 @@ export function AppSidebar() {
     const { state } = useMe();
     const workspaces = state.status === 'ready' ? state.me.workspaces : [];
     const current = useMenuWorkspace(workspaces);
-    const hasAudit = useServerKind() === 'server' && state.status === 'ready' && state.me.isAdmin;
+    const administers = useServerKind() === 'server' && state.status === 'ready' && state.me.isAdmin;
     const git = useGitStatus(current?.handle ?? null, pathname);
 
     // the current workspace's pages; the environment's at the bottom
@@ -177,7 +177,13 @@ export function AppSidebar() {
     const environmentItems = [
         { to: RUNS_PATH, label: 'Runs', icon: History },
         { to: WORKERS_PATH, label: 'Workers', icon: WorkerIcon },
-        ...(hasAudit ? [{ to: AUDIT_PATH, label: 'Audit', icon: ScrollText }] : []),
+        ...(administers
+            ? [
+                  { to: USERS_PATH, label: 'Users', icon: Users },
+                  { to: SERVER_WORKSPACES_PATH, label: 'All workspaces', icon: Boxes },
+                  { to: AUDIT_PATH, label: 'Audit', icon: ScrollText },
+              ]
+            : []),
     ];
 
     return (
