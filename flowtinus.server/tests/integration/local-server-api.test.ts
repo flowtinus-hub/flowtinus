@@ -3,8 +3,9 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ANA, insertWorkspace, workspaceHandleOf, wsPath } from '../helpers/workspaces';
+import { ANA, insertMember, insertWorkspace, workspaceHandleOf, wsPath } from '../helpers/workspaces';
 import { openDatabase, type Database } from '#shared/database/database';
+import { DEV_PAT, SEEDED_ADMIN, seedLocal } from '#shared/database/seed-dev';
 import { UseCaseFailure } from '#shared/use-cases/use-case-failure';
 import { adapterOf } from '#features/git/adapter-status';
 import { gitOptions } from '#features/git/git-config';
@@ -77,6 +78,8 @@ describe('a local server: LOCAL reported, the git section read-only, and what be
         git(repo, '-c', 'user.name=Ana', '-c', 'user.email=ana@example.com', 'commit', '--quiet', '-m', 'v1');
         db = await openDatabase('memory://');
         await insertWorkspace(db, workspaceId);
+        await seedLocal(db);
+        await insertMember(db, workspaceId, { id: SEEDED_ADMIN.id });
         local = createApp(db, 'LOCAL', undefined, undefined, { git: { clonesDir: join(dir, 'clones'), localRepo: join(dir, 'flows') } });
         remote = createApp(db, 'DEV', undefined, undefined, { git: { clonesDir: join(dir, 'clones') } });
     });
@@ -169,6 +172,63 @@ describe('a local server: LOCAL reported, the git section read-only, and what be
         const refused = await adapterOf(ctx, config).catch((e: unknown) => e);
         expect(refused).toBeInstanceOf(UseCaseFailure);
         expect((refused as UseCaseFailure).error).toMatchObject({ code: 'conflict', message: expect.stringContaining('local server') });
+    });
+
+    describe('who calls it', () => {
+        const me = (headers: Record<string, string> = {}, url = '/me') => local.request(url, { headers });
+        const mcp = (headers: Record<string, string>) =>
+            local.request('/mcp', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers },
+                body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+            });
+
+        test('is its seeded admin, whatever the headers say', async () => {
+            const claims: Record<string, string>[] = [{}, { 'x-user-id': ANA }, { 'x-user-id': 'nobody' }];
+            for (const headers of claims) {
+                const answer = await me(headers);
+                expect(answer.status).toBe(200);
+                expect(((await answer.json()) as any).id).toBe(SEEDED_ADMIN.id);
+            }
+        });
+
+        test('comes by a local name, on any port', async () => {
+            for (const host of ['localhost:5190', 'localhost:5180', 'LOCALHOST', '127.0.0.1:5190', '[::1]:5190', 'app.localhost']) {
+                expect((await me({ host })).status, host).toBe(200);
+            }
+            for (const host of ['evil.example.com', 'localhost.evil.example.com:5190', '192.168.0.10:5190', '127.0.0.1.nip.io', '@', '']) {
+                const answer = await me({ host });
+                expect(answer.status, host).toBe(403);
+                expect(((await answer.json()) as any).error.code).toBe('forbidden');
+            }
+            expect((await me({}, 'http://evil.example.com/me')).status).toBe(403);
+        });
+
+        test('is no page of another site', async () => {
+            for (const origin of ['http://localhost:5180', 'http://127.0.0.1:5180', 'https://localhost']) {
+                expect((await me({ origin })).status, origin).toBe(200);
+            }
+            for (const origin of ['https://evil.example.com', 'http://localhost.evil.example.com', 'null']) {
+                expect((await me({ origin })).status, origin).toBe(403);
+            }
+        });
+
+        test('is refused the same on every route: /health, a write, a webhook, the MCP', async () => {
+            const headers = { origin: 'https://evil.example.com' };
+            expect((await local.request('/health', { headers })).status).toBe(403);
+            expect((await local.request('/workspaces', { method: 'POST', headers, body: '{}' })).status).toBe(403);
+            expect((await local.request(`/wh/${crypto.randomUUID()}`, { method: 'POST', headers })).status).toBe(403);
+            expect((await mcp({ ...headers, authorization: `Bearer ${DEV_PAT}` })).status).toBe(403);
+        });
+
+        test('still needs a token for the MCP', async () => {
+            expect((await mcp({})).status).toBe(401);
+            expect((await mcp({ authorization: `Bearer ${DEV_PAT}` })).status).toBe(200);
+        });
+
+        test('elsewhere the name it is reached by does not matter', async () => {
+            expect((await remote.request('/health', { headers: { host: 'flows.example.com' } })).status).toBe(200);
+        });
     });
 
     test('the git webhook is refused', async () => {

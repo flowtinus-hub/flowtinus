@@ -41,7 +41,11 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-flowtinus}:${POSTGRES_PASSWORD:-flowtinus}@postgres:5432/${POSTGRES_DB:-flowtinus}
       ENVIRONMENT: ${ENVIRONMENT:-DEV}
       API_PORT: 5190
-      # empty in DEV: the fixed dev key, as `npm run start` (the secrets stored there still decrypt)
+      # development only: without it, SECRETS_KEYS and EDITOR_URL are required
+      SEED_DEV: ${SEED_DEV:-}
+      SEED_DEV_PAT: ${SEED_DEV_PAT:-}
+      EDITOR_URL: ${EDITOR_URL:-}
+      # empty with SEED_DEV=true: the fixed dev key, as `npm run start` (the secrets stored there still decrypt)
       SECRETS_KEYS: ${SECRETS_KEYS:-}
       WORKERS: ${WORKERS:-1}
       WORKER_TAGS: ${WORKER_TAGS:-default}

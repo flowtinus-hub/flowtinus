@@ -19,11 +19,17 @@ cp flowtinus.server/.env.example flowtinus.server/.env
 bun run dev                                           # api :5190, supervisor, editor :5180
 ```
 
-Open http://localhost:5180. On start the server applies the migrations and, in `DEV`, seeds a `dev` workspace and user.
+Open http://localhost:5180. On start the server applies the migrations and, with `SEED_DEV=true` (in
+`.env.example`), makes a `dev` workspace and its admin. Starting again changes neither.
+
+If your `.env` is from before `SEED_DEV`, add `SEED_DEV=true` to `flowtinus.server/.env`, and to the root `.env` if you
+run the server in Docker; a supervisor already in Kubernetes takes
+`kubectl set env deployment/supervisor-pink SEED_DEV=true`. Your database goes on as it is, its secrets included.
 
 ## Run the server in Docker
 
 ```sh
+cp .env.example .env                                  # once: SEED_DEV=true, without which it asks for SECRETS_KEYS and EDITOR_URL
 docker compose --profile server up -d                 # Postgres, api :5190 and supervisor
 docker compose --profile server up -d --build         # after code changes: rebuilds the image
 bun run editor                                        # the editor, :5180
@@ -54,7 +60,7 @@ kubectl create deployment supervisor-pink --image=flowtinus-server:dev -- bun fl
 
 ```sh
 kubectl set env deployment/supervisor-pink DATABASE_URL=postgres://flowtinus:flowtinus@host.docker.internal:5432/flowtinus \
-  ENVIRONMENT=DEV LOG_FORMAT=json WORKERS=6 WORKER_TAGS=default WORKER_COLOR=pink FIRE_AND_FORGET_PER_WORKER=4
+  ENVIRONMENT=DEV SEED_DEV=true LOG_FORMAT=json WORKERS=6 WORKER_TAGS=default WORKER_COLOR=pink FIRE_AND_FORGET_PER_WORKER=4
 ```
 
 Changing a setting later restarts the pods one by one:

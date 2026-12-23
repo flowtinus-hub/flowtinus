@@ -101,6 +101,7 @@ export function requireScope(scopes: readonly ApiScope[], scope: ApiScope): UseC
     return scopes.includes(scope) ? null : fail('forbidden', `This token does not have the scope ${scope}.`);
 }
 
+/** Over an existing id, the same value stays revoked if it was; only a new one lifts the revocation. */
 export async function insertApiToken(
     db: Database,
     values: {
@@ -119,7 +120,8 @@ export async function insertApiToken(
         `INSERT INTO api_tokens (id, user_id, name, token_hash, prefix, scopes, expires_at, run_scope)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text::jsonb)
      ON CONFLICT (id) DO UPDATE SET token_hash = EXCLUDED.token_hash, prefix = EXCLUDED.prefix, scopes = EXCLUDED.scopes,
-       name = EXCLUDED.name, expires_at = EXCLUDED.expires_at, run_scope = EXCLUDED.run_scope, revoked_at = NULL`,
+       name = EXCLUDED.name, expires_at = EXCLUDED.expires_at, run_scope = EXCLUDED.run_scope,
+       revoked_at = CASE WHEN api_tokens.token_hash = EXCLUDED.token_hash THEN api_tokens.revoked_at END`,
         [
             id,
             values.userId,

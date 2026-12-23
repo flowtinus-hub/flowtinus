@@ -4,6 +4,7 @@ import type { Database } from '#shared/database/database';
 import type { Logger } from '#shared/logging/logger';
 import type { AppEnv } from './app-env';
 import { accessLog } from './middlewares/access-log';
+import { localCallersOnly } from './middlewares/local-server';
 import { requestContext } from './middlewares/request-context';
 import { flowsRoutes, runsRoutes, schedulesRoutes, webhooksRoutes } from './routes/flows.routes';
 import { callWebhook } from '#features/webhooks/call-webhook';
@@ -22,7 +23,7 @@ import { gitOptions, isGitOn, type GitOptions } from '#features/git/git-config';
 import { hookWorkspace } from '#features/git/git-hook';
 import { GitPoller } from '#features/git/git-poller';
 import { DiskPoller } from '#features/git/disk-poller';
-import { localClone, refuseOnLocalServer } from '#features/git/local-server';
+import { isLocalServer, localClone, refuseOnLocalServer } from '#features/git/local-server';
 import { UseCaseFailure } from '#shared/use-cases/use-case-failure';
 import { jsonBody } from './routes/request-input';
 import { CreateWorkspaceHandler, GetMeHandler, ListWorkspacesHandler } from '#features/workspaces/workspaces-handlers';
@@ -38,6 +39,11 @@ export function createApp(db: Database, environment: string, keyring?: Keyring, 
         app.use('*', accessLog(logger));
     }
 
+    const gitConfig = gitOptions(environment, git);
+    if (isLocalServer(gitConfig)) {
+        app.use('*', localCallersOnly());
+    }
+
     // a webhook's address, called by other systems: outside the editor's api (no user), its token says who may call
     app.all('/wh/:id', async c => {
         const answer = await callWebhook(db, {
@@ -51,7 +57,6 @@ export function createApp(db: Database, environment: string, keyring?: Keyring, 
     });
 
     // the MCP (Streamable HTTP, stateless) for agents: outside the editor's api too, a personal access token says who calls
-    const gitConfig = gitOptions(environment, git);
     const gitPoller = new GitPoller(db, gitConfig, keyring, logger);
     const diskPoller = gitConfig.localRepo ? new DiskPoller(db, gitConfig, gitConfig.localRepo, keyring, logger) : null;
 
