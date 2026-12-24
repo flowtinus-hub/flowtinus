@@ -2,11 +2,15 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'feature/**']
 
 jobs:
-  check:
+  test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [other, 1/4, 2/4, 3/4, 4/4]
     # a stuck test fails the job instead of holding it for GitHub's 6 hours
     timeout-minutes: 15
     # the storage tests also run against a real Postgres (TEST_DATABASE_URL), besides PGlite
@@ -21,17 +25,33 @@ jobs:
           - 5432:5432
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
       - run: bun install --frozen-lockfile
+      - name: Server shard ${{ matrix.suite }}
+        if: matrix.suite != 'other'
+        working-directory: flowtinus.server
+        run: bun test '--path-ignore-patterns=tests/containers/**' --timeout=30000 --shard=${{ matrix.suite }}
+        env:
+          TEST_DATABASE_URL: postgres://flowtinus:flowtinus@localhost:5432/flowtinus
       - run: bun run lint
-      # everything, Testcontainers included (bun run test leaves them out)
-      - run: bun run test:all
+        if: matrix.suite == 'other'
+      - name: Containers and other packages
+        if: matrix.suite == 'other'
+        run: bun run test:all --skip-server-shards
         env:
           TEST_DATABASE_URL: postgres://flowtinus:flowtinus@localhost:5432/flowtinus
       - run: bun run build
+        if: matrix.suite == 'other'
+
+  check:
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.test.result }}" = success

@@ -38,6 +38,6 @@ Commit messages and PR bodies carry the maintainer as the only author: no co-aut
 
 ## Tests
 
-`bun run test` at the root runs every package's tests except the server's `tests/containers` (Testcontainers and supervisor processes, which need Docker). `bun run test:all` adds them; CI runs it on pull requests to `main`. A new test that starts a container or a separate process goes in `flowtinus.server/tests/containers`.
+`bun run test` at the root runs every package's tests except the server's `tests/containers` (Testcontainers and supervisor processes, which need Docker). `bun run test:all` adds them. CI runs the full suite on pull requests targeting `main` or `feature/**`. A new test that starts a container or a separate process goes in `flowtinus.server/tests/containers`.
 
 The editor's only unit tests are the arrange ones (`flowtinus.editor/tests/arrange.test.ts`): don't add new editor unit tests; check an editor change in the running app.
