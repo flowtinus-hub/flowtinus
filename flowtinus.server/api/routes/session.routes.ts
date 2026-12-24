@@ -52,6 +52,10 @@ export function sessionRoutes({ limits, now, methods, recent, adapters }: Sessio
             return unlinked ? toHttpResult(c, unlinked) : notSignedIn(c);
         })
         .get('/sessions', async c => c.json({ items: await listSessions(c.get('useCase').db, c.get('session')!, limits, now()) }))
+        .get('/sessions/current', c => {
+            c.header('cache-control', 'no-store');
+            return c.json({ ok: true });
+        })
         .get('/own-methods', async c => {
             const { db, userId } = c.get('useCase');
             const { password, identities } = await usableMethods(db, userId, methods);

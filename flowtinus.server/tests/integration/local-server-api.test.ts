@@ -207,6 +207,7 @@ describe('a local server: LOCAL reported, the git section read-only, and what be
             const headers = { origin: 'http://localhost:5180', 'content-type': 'application/json' };
             for (const [method, path] of [
                 ['GET', '/auth/sessions'],
+                ['GET', '/auth/sessions/current'],
                 ['POST', '/auth/sessions/end-others'],
                 ['POST', '/auth/reauthenticate'],
                 ['PUT', '/auth/password'],

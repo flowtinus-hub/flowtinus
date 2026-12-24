@@ -5,6 +5,10 @@ both. The user, their profile and their session are Flowtinus's own: a provider 
 ([ADR 0010](adr/0010-user-profile-and-session-are-flowtinus-own.md)). A local server (`LOCAL_REPO`) has no sign-in and
 ignores these settings.
 
+While a signed-in tab is visible, the editor checks the session every four seconds, even on an idle page. It checks again
+when the tab becomes visible. These checks do not extend the session. If it ends, the editor offers to sign in again in
+another tab so the person can keep unsaved edits.
+
 | Variable           | Default | What it is                                       |
 | ------------------ | ------- | ------------------------------------------------ |
 | `PASSWORD_SIGN_IN` | `true`  | `false` turns the password off, for everybody    |

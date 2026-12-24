@@ -60,7 +60,10 @@ export async function openStream(path: string, signal?: AbortSignal): Promise<Re
 /** a request to the api: the value, or the error the server answered ({ error: { code, message, fields } }) */
 export const API_WRITE_DONE = 'flowtinus:api-write-done';
 
-export async function api<T>(path: string, init: { method?: string; body?: unknown; keepalive?: boolean } = {}): Promise<ApiResult<T>> {
+export async function api<T>(
+    path: string,
+    init: { method?: string; body?: unknown; keepalive?: boolean; signal?: AbortSignal } = {},
+): Promise<ApiResult<T>> {
     if (currentSession().status !== 'active') {
         return { ok: false, error: SIGNED_OUT };
     }
@@ -69,6 +72,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     try {
         response = await fetch(`/api${apiPath(path)}`, {
             method: init.method ?? 'GET',
+            signal: init.signal,
             headers: {
                 ...pageUser(),
                 ...(init.body === undefined || init.body instanceof Blob ? {} : { 'content-type': 'application/json' }),
@@ -78,7 +82,9 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
             keepalive: init.keepalive,
         });
     } catch {
-        reportUnavailable();
+        if (!init.signal?.aborted) {
+            reportUnavailable();
+        }
         return { ok: false, error: UNAVAILABLE };
     }
 

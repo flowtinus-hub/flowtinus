@@ -310,6 +310,7 @@ describe('the emergency recovery', () => {
                 'POST /auth/reauthenticate',
                 'POST /auth/oidc/:method/link',
                 'POST /auth/oidc/:method/reauthenticate',
+                'GET /auth/sessions/current',
                 'POST /auth/sessions/current/renew',
             ]) {
                 expect(answers.get(route), route).toMatchObject({ status: 401 });

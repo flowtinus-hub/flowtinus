@@ -6,7 +6,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Button } from '@/components/ui/button';
 import { useMe } from '@/data/workspaces/use-workspace';
 import { useHasSignIn, useServerConnection } from '@/lib/server-connection';
-import { renewWhileUsed } from './session-renewal';
+import { checkWhileVisible, renewWhileUsed } from './session-renewal';
 import { ReauthenticationDialog } from './reauthentication-dialog';
 import { leaveClosedPage, leaveToSignIn, useSession } from './session';
 
@@ -61,6 +61,8 @@ export function SignedIn() {
     const online = useServerConnection().state === 'online';
     const hasSignIn = useHasSignIn();
     useEffect(() => (hasSignIn ? renewWhileUsed() : undefined), [hasSignIn]);
+    const checkSession = hasSignIn && online && state.status === 'ready' && session.status === 'active';
+    useEffect(() => (checkSession ? checkWhileVisible() : undefined), [checkSession]);
     const failed = state.status === 'error' && state.error.code !== 'unauthenticated';
     useEffect(() => {
         if (online && failed) {

@@ -75,6 +75,17 @@ describe('live sessions and reauthentication', () => {
     });
 
     describe('what renews a session', () => {
+        test('an idle page sees its session end without keeping it alive', async () => {
+            const cookie = await session();
+            const check = () => call(cookie, 'GET', '/auth/sessions/current');
+            clock += 6 * DAY;
+            const answer = await check();
+            expect(answer.status).toBe(200);
+            expect(answer.headers.get('cache-control')).toContain('no-store');
+            clock += DAY;
+            expect((await check()).status).toBe(401);
+        });
+
         test('no request the editor makes by itself: polling, a stream reconnecting, an autosave', async () => {
             const cookie = await session();
             const project = `/w/${workspaceHandleOf(workspaceId)}/projects`;
@@ -153,6 +164,7 @@ describe('live sessions and reauthentication', () => {
         test('nobody reaches them without a session', async () => {
             for (const [method, path] of [
                 ['GET', '/auth/sessions'],
+                ['GET', '/auth/sessions/current'],
                 ['POST', '/auth/sessions/end-others'],
                 ['POST', '/auth/sessions/current/renew'],
                 ['POST', '/auth/reauthenticate'],
