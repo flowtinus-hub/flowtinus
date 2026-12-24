@@ -5,6 +5,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { makeSetupCode } from '#features/authentication/setup';
 import { openDatabase, type Database } from '#shared/database/database';
 import { createApp } from '../../api/app';
+import { freePort, upOrExited } from '../helpers/server-process';
 import { cookieOf, postSetup } from '../helpers/signed-in';
 
 setDefaultTimeout(90_000);
@@ -56,9 +57,7 @@ describe.skipIf(!container)('the first server admin, on Postgres', () => {
     });
 
     test('from the command to the editor: the code is in no log, and the server removes the old events', async () => {
-        const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-        const port = probe.port!;
-        await probe.stop(true);
+        const port = await freePort();
         const editor = 'http://localhost:5999';
         const start = (path: string) =>
             Bun.spawn(['bun', file(path)], {
@@ -94,14 +93,7 @@ describe.skipIf(!container)('the first server admin, on Postgres', () => {
         const output = Promise.all([new Response(api.stdout).text(), new Response(api.stderr).text()]);
         let code: string;
         try {
-            const up = () =>
-                fetch(`http://localhost:${port}/health`).then(
-                    r => r.ok,
-                    () => false,
-                );
-            while (api.exitCode === null && !(await up())) {
-                await Bun.sleep(100);
-            }
+            await upOrExited(api, `http://localhost:${port}`);
             const made = await command();
             expect(made).toMatchObject({ exit: 0, err: '' });
             expect(made.out).toContain(`${editor}/setup`);

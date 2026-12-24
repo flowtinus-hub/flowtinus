@@ -1,10 +1,11 @@
-import { Navigate, useSearchParams } from 'react-router';
+import { Navigate } from 'react-router';
 import { RotateCw, ScrollText } from 'lucide-react';
 import { Filter, FILTER_SELECT, NoMatch } from '@/components/filter-toolbar';
 import { Pages } from '@/components/pages';
 import { ResourceView } from '@/components/resource-view';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { usePagedFilters } from '@/components/use-paged-filters';
 import { listEvents } from '@/data/audit/audit-api';
 import { ACTION_LABEL, type EventFilter, type IdentityEvent } from '@/data/audit/identity-event';
 import { useResource } from '@/data/use-resource';
@@ -15,10 +16,9 @@ import { useLocalServer } from '@/lib/server-connection';
 
 const dayOf = (text: string | null) => (text && /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : '');
 
-function filterOf(params: URLSearchParams): EventFilter {
+function filterOf(params: URLSearchParams, page: number): EventFilter {
     const action = params.get('event') ?? '';
     const result = params.get('result') ?? '';
-    const page = Number(params.get('page'));
     const upTo = params.get('upTo') ?? '';
     return {
         from: dayOf(params.get('from')),
@@ -26,28 +26,16 @@ function filterOf(params: URLSearchParams): EventFilter {
         user: params.get('user') ?? '',
         action: Object.hasOwn(ACTION_LABEL, action) ? action : '',
         result: result === 'success' || result === 'failure' ? result : '',
-        page: Number.isSafeInteger(page) && page > 0 ? page : 1,
+        page,
         upTo: page > 1 && /^\d{1,18}$/.test(upTo) ? upTo : '',
     };
 }
 
 export function AuditPage() {
     const local = useLocalServer();
-    const [params, setParams] = useSearchParams();
-    const filter = filterOf(params);
+    const { params, page, setFilters, clear } = usePagedFilters();
+    const filter = filterOf(params, page);
     const events = useResource(JSON.stringify(filter), () => listEvents(filter));
-    const setFilters = (changes: Record<string, string>) =>
-        setParams(
-            current => {
-                const next = new URLSearchParams(current);
-                next.delete('page');
-                next.delete('upTo');
-                Object.entries(changes).forEach(([key, value]) => (value ? next.set(key, value) : next.delete(key)));
-                return next;
-            },
-            { replace: !('page' in changes) },
-        );
-
     const [user, setUser] = useDelayedSearch(filter.user, search => setFilters({ user: search }));
 
     if (local) {
@@ -128,7 +116,7 @@ export function AuditPage() {
             >
                 {value =>
                     value.items.length === 0 ? (
-                        <NoMatch text="No event fits these filters." onClear={() => setParams({}, { replace: true })} />
+                        <NoMatch text="No event fits these filters." onClear={clear} />
                     ) : (
                         <>
                             <EventTable events={value.items} />
@@ -136,7 +124,7 @@ export function AuditPage() {
                                 value={value}
                                 back="Newer"
                                 forward="Older"
-                                onPage={page => setFilters(page > 1 ? { page: String(page), upTo: value.upTo ?? '' } : { page: '' })}
+                                onPage={to => setFilters(to > 1 ? { page: String(to), upTo: value.upTo ?? '' } : { page: '' })}
                             />
                         </>
                     )
@@ -227,36 +215,30 @@ const REFUSED: Record<string, string> = {
     'email-of-user': 'An email that is, or was, of a user it is not linked to',
     'email-of-nobody': 'An email no user has',
     'email-not-taken': 'An email of no domain provisioned',
+    'setup-open': 'An email no user has, before the server was set up',
     'session-changed': 'The session ended or changed meanwhile',
     'not-recent': 'Too long since the last authentication',
 };
 
-function RefusedBy({ details }: { details: IdentityEvent['details'] }) {
-    const reason = details.refused && (REFUSED[details.refused] ?? details.refused);
-    return (
-        reason && (
-            <span className="block text-xs text-muted-foreground">
-                {reason}
-                {details.email && `: ${details.email}`}
-            </span>
-        )
-    );
+function refusedText({ refused, email }: IdentityEvent['details']): string | null {
+    if (!refused) {
+        return null;
+    }
+    const reason = REFUSED[refused] ?? refused;
+    return email ? `${reason}: ${email}` : reason;
 }
 
 function noteOf({ result, target, details }: IdentityEvent): string | null {
     if (result === 'success' || target) {
         return null;
     }
-    if (details.refused) {
-        const reason = REFUSED[details.refused] ?? details.refused;
-        return details.email ? `${reason}: ${details.email}` : reason;
-    }
-    return details.counted === 'address' ? 'Everyone at this address' : 'An email no user has';
+    return refusedText(details) ?? (details.counted === 'address' ? 'Everyone at this address' : 'An email no user has');
 }
 
 function About({ event }: { event: IdentityEvent }) {
     const { target, workspace, details } = event;
     const note = noteOf(event);
+    const refused = refusedText(details);
     if (note) {
         return <span className="text-muted-foreground">{note}</span>;
     }
@@ -269,7 +251,7 @@ function About({ event }: { event: IdentityEvent }) {
                     {details.from ?? 'no role'} → {details.to ?? 'no role'} in {workspace.name}
                 </span>
             )}
-            <RefusedBy details={details} />
+            {refused && <span className="block text-xs text-muted-foreground">{refused}</span>}
             {details.by === 'email' && <span className="block text-xs text-muted-foreground">By the email {details.method} proved</span>}
             {details.by === 'emergency' && <span className="block text-xs text-muted-foreground">In an emergency recovery</span>}
             {details.emailAtProvider && (

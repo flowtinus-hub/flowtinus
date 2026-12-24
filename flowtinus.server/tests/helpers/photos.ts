@@ -9,7 +9,6 @@ function chunk(type: string, data: Uint8Array): Buffer {
     return Buffer.concat([length, body, check]);
 }
 
-/** `size`: the whole file's, filled up with a comment */
 export function pngOf({
     width = 256,
     height = 256,

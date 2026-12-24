@@ -1,5 +1,5 @@
 import { recordIdentityEvent } from '#features/audit/identity-events';
-import type { ManagedUser } from '#features/users/server-admin';
+import { MANAGED_USER, type ManagedUser } from '#features/users/server-admin';
 import type { UserStatus } from '#features/users/user';
 import { changeStatus } from '#features/users/user-life';
 import { accessRecovered } from '#features/users/user-links';
@@ -110,11 +110,7 @@ async function inEmergency<T>(
     work: (tx: Database, user: ManagedUser) => Promise<UseCaseResult<T>>,
 ): Promise<UseCaseResult<T> | null> {
     return db.transaction(async tx => {
-        const [user] = await tx.query<ManagedUser>(
-            `SELECT id, email, status, is_admin AS "isAdmin", activated_at IS NOT NULL AS "everActive"
-               FROM users WHERE id = $1 FOR NO KEY UPDATE`,
-            [userId],
-        );
+        const [user] = await tx.query<ManagedUser>(`SELECT ${MANAGED_USER} FROM users u WHERE u.id = $1 FOR NO KEY UPDATE`, [userId]);
         return (await emergencySessionStands(tx, sessionId, now)) ? work(tx, user!) : null;
     });
 }

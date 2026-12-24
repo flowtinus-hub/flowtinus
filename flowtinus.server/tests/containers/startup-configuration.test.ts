@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { fileURLToPath } from 'node:url';
 import { DEV_PAT } from '#shared/database/seed-dev';
+import { freePort, upOrExited } from '../helpers/server-process';
 
 const MAIN = {
     api: fileURLToPath(new URL('../../api/server.ts', import.meta.url)),
@@ -52,19 +53,10 @@ describe('the processes at startup', () => {
     ])(
         '%s',
         async (_, env, status) => {
-            const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-            const port = probe.port;
-            await probe.stop(true);
+            const port = await freePort();
             const child = start('api', { ...(env as Record<string, string>), API_PORT: String(port) });
             try {
-                const up = () =>
-                    fetch(`http://localhost:${port}/health`).then(
-                        r => r.ok,
-                        () => false,
-                    );
-                while (child.exitCode === null && !(await up())) {
-                    await Bun.sleep(100);
-                }
+                await upOrExited(child, `http://localhost:${port}`);
                 const answer = await fetch(`http://localhost:${port}/mcp`, {
                     method: 'POST',
                     headers: {

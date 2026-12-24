@@ -1,17 +1,18 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router';
 import { SIGN_IN_PATH } from '@/app/paths';
-import { PasswordField } from '@/components/password-field';
+import { differentPasswords, NewPasswordFields, NO_PASSWORD } from '@/components/new-password-fields';
 import { ProviderButtons } from '@/components/provider-buttons';
 import { Refusal } from '@/components/refusal';
 import { Button } from '@/components/ui/button';
 import { refusalText, useSignInMethods, type SignInMethods } from '@/data/sessions/sign-in-methods';
 import { useResource } from '@/data/use-resource';
-import { confirmLink, readLink, type LinkKind } from '@/data/users/users-api';
+import { confirmLink, readLink, type LinkKind } from '@/data/users/links-api';
 import { useMe } from '@/data/workspaces/use-workspace';
 import { PublicPage } from '@/layout/public-page';
 import { RetryPage } from '@/layout/retry-page';
 import type { ApiError } from '@/lib/api';
+import { loadAfresh } from '@/lib/load-afresh';
 
 type LinkText = { title: string; about: ReactNode; password: string; submit: string; busy: string };
 
@@ -64,8 +65,7 @@ const Recovered = () => (
     <PublicPage title="Access recovered">
         <div className="grid gap-4">
             <p className="text-sm text-muted-foreground">Your sessions ended. Sign in the way you just chose.</p>
-            {/* a full load: nothing in memory from before */}
-            <Button onClick={() => window.location.replace(SIGN_IN_PATH)}>Sign in</Button>
+            <Button onClick={() => loadAfresh(SIGN_IN_PATH)}>Sign in</Button>
         </div>
     </PublicPage>
 );
@@ -117,7 +117,7 @@ function OpenedLink({ kind, token }: { kind: LinkKind; token: string }) {
             kind={kind}
             token={token}
             person={link.state.value}
-            onDone={() => (kind === 'recovery' ? setRecovered(true) : window.location.replace('/'))}
+            onDone={() => (kind === 'recovery' ? setRecovered(true) : loadAfresh('/'))}
         />
     );
 }
@@ -126,8 +126,7 @@ type FormProps = { methods: SignInMethods; kind: LinkKind; token: string; person
 
 function LinkForm({ methods, kind, token, person, onDone }: FormProps) {
     const { state } = useMe();
-    const [password, setPassword] = useState('');
-    const [again, setAgain] = useState('');
+    const [typed, setTyped] = useState(NO_PASSWORD);
     const [failure, setFailure] = useState<Pick<ApiError, 'message' | 'fields'> | null>(null);
     const [busy, setBusy] = useState(false);
     const { title, about, password: choose, submit: submitLabel, busy: busyLabel } = TEXT[kind];
@@ -137,13 +136,14 @@ function LinkForm({ methods, kind, token, person, onDone }: FormProps) {
 
     const submit = async (event: FormEvent) => {
         event.preventDefault();
-        if (again !== password) {
-            setFailure({ message: '', fields: { again: 'The two passwords are not the same.' } });
+        const different = differentPasswords(typed);
+        if (different) {
+            setFailure({ message: '', fields: different });
             return;
         }
         setBusy(true);
         setFailure(null);
-        const result = await confirmLink(kind, token, password);
+        const result = await confirmLink(kind, token, typed.password);
         if (result.ok) {
             onDone();
             return;
@@ -171,10 +171,12 @@ function LinkForm({ methods, kind, token, person, onDone }: FormProps) {
                 {methods.password && (
                     <form className="grid gap-4" noValidate onSubmit={event => void submit(event)}>
                         <input type="email" autoComplete="username" value={person.email} readOnly hidden />
-                        <PasswordField id="password" label="Password" value={password} error={errors.password} onChange={setPassword} />
-                        <p className="-mt-2 text-xs text-muted-foreground">15 characters or more: a few words are fine.</p>
-                        <PasswordField id="again" label="Password again" value={again} error={errors.again} onChange={setAgain} />
-                        <Button type="submit" disabled={busy || !password}>
+                        <NewPasswordFields
+                            value={typed}
+                            errors={errors}
+                            onChange={change => setTyped(current => ({ ...current, ...change }))}
+                        />
+                        <Button type="submit" disabled={busy || !typed.password}>
                             {busy ? busyLabel : submitLabel}
                         </Button>
                     </form>

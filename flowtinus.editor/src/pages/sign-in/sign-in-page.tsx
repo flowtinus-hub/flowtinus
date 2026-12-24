@@ -14,6 +14,7 @@ import { useMe } from '@/data/workspaces/use-workspace';
 import { PublicPage } from '@/layout/public-page';
 import { RetryPage } from '@/layout/retry-page';
 import { api } from '@/lib/api';
+import { loadAfresh } from '@/lib/load-afresh';
 
 export function SignInPage({ isPage }: { isPage: IsPage }) {
     const [params] = useSearchParams();
@@ -31,8 +32,22 @@ export function SignInPage({ isPage }: { isPage: IsPage }) {
         return <Navigate to={after} replace />;
     }
 
-    if (state.status === 'loading' || methods.status === 'loading') {
+    if (state.status === 'loading' || setup.status === 'loading' || methods.status === 'loading') {
         return null;
+    }
+    if (setup.status === 'ready' && setup.value.open) {
+        return (
+            <PublicPage title="Sign in to Flowtinus">
+                <div className="grid gap-4">
+                    <p className="text-sm text-muted-foreground">
+                        This server has no server admin yet. Nobody can sign in before it is set up.
+                    </p>
+                    <Button asChild>
+                        <Link to={SETUP_PATH}>Set it up</Link>
+                    </Button>
+                </div>
+            </PublicPage>
+        );
     }
     if (methods.status === 'error') {
         return <RetryPage title="Sign in to Flowtinus" message={methods.error.message} onRetry={reloadMethods} />;
@@ -45,8 +60,7 @@ export function SignInPage({ isPage }: { isPage: IsPage }) {
         setFailure('');
         const result = await api('/auth/password', { method: 'POST', body: { email, password } });
         if (result.ok) {
-            // a full load: nothing in memory from before the sign-in
-            window.location.replace(path);
+            loadAfresh(path);
             return;
         }
         setBusy(false);
@@ -95,14 +109,6 @@ export function SignInPage({ isPage }: { isPage: IsPage }) {
                     onRefused={error => setFailure(error.message)}
                 />
             </div>
-            {setup.status === 'ready' && setup.value.open && (
-                <p className="mt-4 text-sm text-muted-foreground">
-                    This server has no server admin yet.{' '}
-                    <Link to={SETUP_PATH} className="font-medium text-foreground underline underline-offset-4">
-                        Set it up
-                    </Link>
-                </p>
-            )}
         </PublicPage>
     );
 }

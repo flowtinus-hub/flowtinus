@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { recordIdentityEvent, type IdentityAction } from '#features/audit/identity-events';
 import type { OidcProvider } from '#shared/config/sign-in-methods';
 import type { Database } from '#shared/database/database';
+import { existingPage } from '#shared/use-cases/existing-page';
 import { fail, success, type UseCaseResult } from '#shared/use-cases/use-case-result';
 import { plainText, validate } from '#shared/use-cases/validate';
 import { refuseLastServerAdmin, workspacesOnlyAdminOf, type OrphanedWorkspace } from './last-admin';
@@ -57,7 +58,7 @@ export async function listUsers({ db, userId }: AdminRequest, input: unknown): P
     const filters = [search, status ?? null];
     const [count] = await db.query<{ total: number }>(`SELECT count(*)::int AS total ${matches}`, filters);
     const { total } = count!;
-    const page = Math.min(parsed.value.page, Math.max(1, Math.ceil(total / PAGE_SIZE)));
+    const page = existingPage(parsed.value.page, total, PAGE_SIZE);
     const rows = await db.query<Omit<UserView, 'invitationExpiresAt'> & { expires: Date | null }>(
         `SELECT u.id, u.name, u.email, u.handle, u.status, u.is_admin AS "isAdmin", u.activated_at IS NOT NULL AS "everActive",
                 l.expires_at AS expires,

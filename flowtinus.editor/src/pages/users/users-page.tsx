@@ -1,19 +1,22 @@
 import { useState } from 'react';
-import { Navigate, useSearchParams } from 'react-router';
+import { Navigate } from 'react-router';
 import { Ellipsis, UserPlus, Users } from 'lucide-react';
 import { ConfirmDialog, type ConfirmTarget } from '@/components/confirm-dialog';
 import { Filter, FILTER_SELECT, NoMatch } from '@/components/filter-toolbar';
 import { Pages } from '@/components/pages';
+import { Refusal } from '@/components/refusal';
 import { ResourceView } from '@/components/resource-view';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { usePagedFilters } from '@/components/use-paged-filters';
 import { UserStatusBadge } from '@/components/user-status-badge';
 import { useProviders, type SignInProvider } from '@/data/sessions/sign-in-methods';
 import { useResource } from '@/data/use-resource';
 import { methodName } from '@/data/sessions/session';
 import { STATUS_LABEL, type NewLink, type ProviderEmail, type ServerUser, type UserFilter } from '@/data/users/user';
-import { cancelInvitation, changeEmail, deactivateUser, inviteUser, listUsers, makeRecoveryLink, previewDeactivation, reactivateUser, resendInvitation, setProviderEmail, setServerAdmin, type LinkKind } from '@/data/users/users-api';
+import { cancelInvitation, changeEmail, deactivateUser, inviteUser, listUsers, makeRecoveryLink, previewDeactivation, reactivateUser, resendInvitation, setProviderEmail, setServerAdmin } from '@/data/users/users-api';
+import type { LinkKind } from '@/data/users/links-api';
 import { useMe } from '@/data/workspaces/use-workspace';
 import { useDelayedSearch } from '@/hooks/use-delayed-search';
 import type { ApiResult } from '@/lib/api';
@@ -21,21 +24,20 @@ import { formatDateTime } from '@/lib/format';
 import { useLocalServer } from '@/lib/server-connection';
 import { LinkDialog, PersonDialog, ProviderEmailDialog, type PersonForm, type ShownLink } from './user-dialogs';
 
-function filterOf(params: URLSearchParams): UserFilter {
+function filterOf(params: URLSearchParams, page: number): UserFilter {
     const status = params.get('status') ?? '';
-    const page = Number(params.get('page'));
     return {
         search: params.get('search') ?? '',
         status: Object.hasOwn(STATUS_LABEL, status) ? status : '',
-        page: Number.isSafeInteger(page) && page > 0 ? page : 1,
+        page,
     };
 }
 
 export function UsersPage() {
     const local = useLocalServer();
     const { state: meState, reload: reloadMe } = useMe();
-    const [params, setParams] = useSearchParams();
-    const filter = filterOf(params);
+    const { params, page, setFilters, clear } = usePagedFilters();
+    const filter = filterOf(params, page);
     const users = useResource(JSON.stringify(filter), () => listUsers(filter));
     const [confirm, setConfirm] = useState<ConfirmTarget | null>(null);
     const [form, setForm] = useState<PersonForm | null>(null);
@@ -43,16 +45,6 @@ export function UsersPage() {
     const providers = useProviders();
     const [shown, setShown] = useState<ShownLink | null>(null);
     const [failure, setFailure] = useState('');
-    const setFilters = (changes: Record<string, string>) =>
-        setParams(
-            current => {
-                const next = new URLSearchParams(current);
-                next.delete('page');
-                Object.entries(changes).forEach(([key, value]) => (value ? next.set(key, value) : next.delete(key)));
-                return next;
-            },
-            { replace: !('page' in changes) },
-        );
     const [search, setSearch] = useDelayedSearch(filter.search, text => setFilters({ search: text }));
 
     if (local) {
@@ -211,11 +203,7 @@ export function UsersPage() {
                     </select>
                 </Filter>
             </div>
-            {failure && (
-                <p className="text-sm text-destructive" role="alert">
-                    {failure}
-                </p>
-            )}
+            <Refusal text={failure} />
 
             <ResourceView
                 state={users.state}
@@ -225,7 +213,7 @@ export function UsersPage() {
             >
                 {value =>
                     value.items.length === 0 ? (
-                        <NoMatch text="No user fits these filters." onClear={() => setParams({}, { replace: true })} />
+                        <NoMatch text="No user fits these filters." onClear={clear} />
                     ) : (
                         <>
                             <UserList users={value.items} myId={myId} providers={providers} actions={actions} />
@@ -233,7 +221,7 @@ export function UsersPage() {
                                 value={value}
                                 back="Previous"
                                 forward="Next"
-                                onPage={page => setFilters({ page: page > 1 ? String(page) : '' })}
+                                onPage={to => setFilters({ page: to > 1 ? String(to) : '' })}
                             />
                         </>
                     )

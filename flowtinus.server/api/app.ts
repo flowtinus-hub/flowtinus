@@ -3,7 +3,7 @@ import type { Keyring } from '#shared/crypto/keyring';
 import type { Database } from '#shared/database/database';
 import type { Logger } from '#shared/logging/logger';
 import type { AppEnv } from './app-env';
-import { accessLog } from './middlewares/access-log';
+import { accessLog, loggedPath } from './middlewares/access-log';
 import { localCallersOnly } from './middlewares/local-server';
 import { ownOriginOnWrites } from './middlewares/own-origin';
 import { requestClient } from './middlewares/request-client';
@@ -174,7 +174,8 @@ export function createApp(db: Database, environment: string, keyring?: Keyring, 
         }
 
         if (logger) {
-            logger.error(`Unexpected error on ${c.req.method} ${c.req.path}`, { method: c.req.method, path: c.req.path, error });
+            const path = loggedPath(c);
+            logger.error(`Unexpected error on ${c.req.method} ${path}`, { method: c.req.method, path, error });
         } else {
             console.error(error);
         }

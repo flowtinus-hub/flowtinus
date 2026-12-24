@@ -1,4 +1,10 @@
 import type { Context } from 'hono';
+import { z } from 'zod';
+import { plainText } from '#shared/use-cases/validate';
+
+export const Id = z.object({ id: z.uuid('Invalid') });
+
+export const Password = z.object({ password: plainText().min(1, 'Required') });
 
 export const jsonBody = (c: Context) => c.req.json<unknown>().catch(() => undefined);
 

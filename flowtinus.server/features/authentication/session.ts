@@ -57,6 +57,12 @@ export async function findSession(db: Database, value: string, { limits, now, me
     return { userId: row.user_id, sessionId: row.id, authenticatedAt: row.authenticated_at && new Date(row.authenticated_at) };
 }
 
+/** false: the session ended meanwhile. The user's row is locked first, and stays so */
+export async function lockSessionUser(tx: Database, { userId, sessionId }: SessionIdentity): Promise<boolean> {
+    await tx.query('SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE', [userId]);
+    return (await tx.query('SELECT 1 FROM sessions WHERE id = $1', [sessionId])).length > 0;
+}
+
 export async function renewSession(db: Database, sessionId: string, now: Date): Promise<void> {
     await db.query('UPDATE sessions SET last_used_at = $2 WHERE id = $1', [sessionId, now]);
 }
@@ -102,21 +108,22 @@ export async function listSessions(
     }));
 }
 
-export async function endSessions(
-    db: Database,
-    userId: string,
-    which: { only: string } | { except: string; methods?: string[] } | 'all',
-    request: RequestContext,
-    by = userId,
-): Promise<number> {
-    const others = which === 'all' || 'except' in which;
-    const id = which === 'all' ? null : 'only' in which ? which.only : which.except;
-    const methods = which !== 'all' && 'except' in which ? which.methods?.join(',') : undefined;
+type Which = { only: string } | { except: string; methods?: string[] } | 'all';
+
+function chosen(which: Which): { ids: string; id: string | null; methods?: string[] } {
+    if (which === 'all') {
+        return { ids: 'id IS DISTINCT FROM', id: null };
+    }
+    return 'only' in which ? { ids: 'id =', id: which.only } : { ids: 'id IS DISTINCT FROM', id: which.except, methods: which.methods };
+}
+
+export async function endSessions(db: Database, userId: string, which: Which, request: RequestContext, by = userId): Promise<number> {
+    const { ids, id, methods } = chosen(which);
     return db.transaction(async tx => {
         const ended = await tx.query(
-            `DELETE FROM sessions WHERE user_id = $1 AND ${others ? 'id IS DISTINCT FROM' : 'id ='} $2::uuid
+            `DELETE FROM sessions WHERE user_id = $1 AND ${ids} $2::uuid
                 AND ($3::text IS NULL OR method = ANY(string_to_array($3, ','))) RETURNING id`,
-            [userId, id, methods ?? null],
+            [userId, id, methods?.join(',') ?? null],
         );
         for (const _ of ended) {
             await recordSessionEnded(tx, { of: userId, by }, request);

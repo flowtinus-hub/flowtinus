@@ -9,13 +9,14 @@ import type { FromSession } from '#features/authentication/started-sign-ins';
 import type { SessionConfig } from '#shared/config/session-limits';
 import { toHttpError, toHttpResult } from '#shared/use-cases/to-http-result';
 import { fail } from '#shared/use-cases/use-case-result';
-import { plainText, validate } from '#shared/use-cases/validate';
+import { validate } from '#shared/use-cases/validate';
 import type { AppEnv } from '../app-env';
 import { passwordSignIn } from '../middlewares/password-sign-in';
 import type { recentAuthentication } from '../middlewares/recent-authentication';
+import { requestContext } from '../middlewares/request-client';
 import { notSignedIn } from '../middlewares/session-auth';
 import { EditorPage } from './editor-page';
-import { jsonBody } from './request-input';
+import { Id, jsonBody, Password } from './request-input';
 import { startWithProvider } from './start-with-provider';
 import { tooManyAttempts } from './too-many-attempts';
 
@@ -24,14 +25,12 @@ export type SessionRoutesOptions = SessionConfig & {
     adapters: Map<string, OidcAdapter>;
 };
 
-const Password = z.object({ password: plainText().min(1, 'Required') });
-const Id = z.object({ id: z.uuid('Invalid') });
 const Start = z.object({ next: EditorPage.optional() });
 
 /** after authRoutes, which refuses all of /auth on a local server, and sessionAuth */
 export function sessionRoutes({ limits, now, methods, recent, adapters }: SessionRoutesOptions) {
     const withPasswords = passwordSignIn(methods);
-    const requestOf = (c: Context<AppEnv>) => ({ client: c.get('client'), now: now() });
+    const requestOf = requestContext(now);
     const fromSession = (kind: FromSession['kind']) => async (c: Context<AppEnv>) => {
         const parsed = validate(Start, (await jsonBody(c)) ?? {});
         if (!parsed.ok) {

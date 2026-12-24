@@ -17,7 +17,7 @@ export const localCallersOnly = () =>
         await next();
     });
 
-export const noneOnLocalServer = (local: boolean, what: string) =>
+export const noIdentityOnLocalServer = (local: boolean, what: string) =>
     createMiddleware<AppEnv>(async (c, next) => {
         if (local) {
             return c.json({ error: { code: 'conflict', message: `This is a local server: it has no ${what}.` } }, 409);
@@ -25,7 +25,7 @@ export const noneOnLocalServer = (local: boolean, what: string) =>
         await next();
     });
 
-export const offOnLocalServer = (what: string) =>
+export const gitOffOnLocalServer = (what: string) =>
     createMiddleware<AppEnv>(async (c, next) => {
         const refused = refuseOnLocalServer(c.get('useCase').git, what);
         if (refused && !refused.ok) {

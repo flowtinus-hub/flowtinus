@@ -52,6 +52,7 @@ describe.skipIf(!container)('identities linked and users provisioned at once, on
 
     beforeAll(async () => {
         [db, fake] = await Promise.all([openDatabase(container!.getConnectionUri()), fakeOidc()]);
+        await db.query('UPDATE server_setup SET done_at = now()');
         configure(true);
     });
     afterAll(async () => {

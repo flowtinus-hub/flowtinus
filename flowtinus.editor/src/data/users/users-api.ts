@@ -1,4 +1,3 @@
-import type { WorkspaceRole } from '@/data/workspaces/workspace';
 import { api, type ApiResult } from '@/lib/api';
 import type { NewLink, ProviderEmail, ServerUser, UserFilter, UserPage, UserStatus } from './user';
 
@@ -44,23 +43,3 @@ export const reactivateUser = (id: string) => post<{ status: UserStatus }>(`/${i
 
 export const setServerAdmin = (id: string, isAdmin: boolean) =>
     api<{ isAdmin: boolean }>(`/admin/users/${id}/server-admin`, { method: 'PUT', body: { isAdmin } });
-
-export type ServerWorkspace = {
-    id: string;
-    handle: string;
-    name: string;
-    archived: boolean;
-    members: { userId: string; name: string; email: string; role: WorkspaceRole; status: UserStatus }[];
-};
-
-export const listServerWorkspaces = () => api<{ items: ServerWorkspace[] }>('/admin/workspaces');
-
-export const enterWorkspace = (id: string) => api<{ handle: string }>(`/admin/workspaces/${id}/enter`, { method: 'POST' });
-
-export type LinkKind = 'invitation' | 'recovery';
-
-export const readLink = (kind: LinkKind, token: string) =>
-    api<{ name: string; email: string }>(`/auth/${kind}/read`, { method: 'POST', body: { token } });
-
-export const confirmLink = (kind: LinkKind, token: string, password: string) =>
-    api<{ userId: string }>(`/auth/${kind}`, { method: 'POST', body: { token, password } });

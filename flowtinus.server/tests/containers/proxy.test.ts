@@ -74,6 +74,17 @@ describe.skipIf(!behind)('the reference proxy', () => {
             .withWaitStrategy(Wait.forLogMessage(/serving initial configuration/))
             .start();
         ca = (await proxy.exec(['cat', '/ca/root.crt'])).output;
+        // Caddy says it serves before it has made the certificate of each address
+        for (const host of ['localhost', 'keycloak.localhost']) {
+            while (
+                !(await at('/', {}, host).then(
+                    () => true,
+                    () => false,
+                ))
+            ) {
+                await Bun.sleep(100);
+            }
+        }
     });
     afterAll(async () => {
         await Promise.all([behind?.stop(), proxy?.stop()]);

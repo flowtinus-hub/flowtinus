@@ -7,7 +7,7 @@ import { ResourceView } from '@/components/resource-view';
 import { Button } from '@/components/ui/button';
 import { UserStatusBadge } from '@/components/user-status-badge';
 import { useResource } from '@/data/use-resource';
-import { enterWorkspace, listServerWorkspaces, type ServerWorkspace } from '@/data/users/users-api';
+import { enterWorkspace, listServerWorkspaces, type ServerWorkspace } from '@/data/workspaces/server-workspaces-api';
 import { useMe } from '@/data/workspaces/use-workspace';
 import { ROLE_LABEL } from '@/data/workspaces/workspace';
 import { useLocalServer } from '@/lib/server-connection';
