@@ -15,10 +15,11 @@ import { processPool } from './workers/process-pool';
 const config = readAppSettings();
 const name = await processName();
 const logger = createLogger({ service: 'supervisor', instance: name, level: config.logLevel, format: config.logFormat });
+const keyring = appKeyring(config, line => logger.warn(line));
 const db = await openDatabaseOrExit(config.databaseUrl);
 const supervisor = new Supervisor({
     db,
-    keyring: appKeyring(config, line => logger.warn(line)),
+    keyring,
     executor: processPool({ size: config.workers }),
     tags: config.workerTags,
     name,

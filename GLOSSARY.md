@@ -1,6 +1,6 @@
 # Flowtinus
 
-Visual data flows: an engine that runs them, a server that schedules them and an editor that draws them. This glossary covers the vocabulary of the performance benchmarks (`flowtinus.perf`) and how their history is kept and read, loops, flow calls, how an agent reads a run, git sync, and how code imports scripts.
+Visual data flows: an engine that runs them, a server that schedules them and an editor that draws them. This glossary covers the vocabulary of the performance benchmarks (`flowtinus.perf`) and how their history is kept and read, loops, flow calls, how an agent reads a run, git sync, who uses a server, and how code imports scripts.
 
 ## Language
 
@@ -151,7 +151,7 @@ A work branch named `users/<user handle>/…`, where only that user writes from 
 _Avoid_: Personal branch, private branch
 
 **User handle**:
-The name a user goes by in their user branches: made from their email when the user is created, in lowercase letters, digits and underscores, and never changed.
+The name a user goes by in their user branches: made from their email when the user is created, in lowercase letters, digits and underscores. It follows a correction of the email while the user is only invited, and never changes once they have signed in.
 _Avoid_: Handle (alone, it is a workspace's or a project's), username
 
 **Pending merge**:
@@ -209,6 +209,92 @@ _Avoid_: Plugin, VS Code editor
 **Revision**:
 What a save of a flow or a script says it was based on, so that a change made since is noticed. On a local server it is the file's text as read (the same text, the same revision), so a change on disk counts whoever made it; elsewhere it counts the saves.
 _Avoid_: Version, etag
+
+### Identity
+
+**User**:
+A person on one server, known there by an id of the server's own whatever way they sign in. The same person on two servers is two users, with nothing shared between their permissions.
+_Avoid_: Account, member (a user's place in a workspace), profile
+
+**Profile**:
+What a user shows to others: their name, photo, email and handle. It is Flowtinus's own: the user changes the name and the photo, and an identity provider at most fills in the first values.
+_Avoid_: Account, user (that is the person)
+
+**External identity**:
+Who an identity provider says a person is, linked to one user of the server at most. The same external identity may be linked to a user on each of several servers.
+_Avoid_: Account, social login, provider user
+
+**Linking**:
+Making an external identity one of the ways a user signs in: by hand from the profile, by an invitation or an access recovery, or by email where the server allows it for that identity provider. Unlinking takes it away.
+_Avoid_: Connecting (that is for connections), merging, associating
+
+**Provisioning**:
+Making a user, with no workspace and no privilege, for someone the server does not know who signs in through an identity provider. Each provider allows it or not.
+_Avoid_: Sign-up, registration, invitation (a server admin makes that one)
+
+**Sign-in method**:
+One way a server lets people prove who they are: a password, or one identity provider. A server has one or more, and a user may use several.
+_Avoid_: Provider (alone), login type, strategy
+
+**Email at the provider**:
+The email an invited person has at one identity provider, filled in by a server admin when it is not the invitation's. It only decides whether that provider proves the invitation is theirs: the user's own email does not change.
+_Avoid_: Alternative email, provider login
+
+**Identity provider**:
+An outside system that says who a person is, such as a company's Keycloak. It proves the identity and nothing else: the user, their profile, their permissions and their session are the server's.
+_Avoid_: Provider adapter (that is git's), auth provider, SSO (alone)
+
+**Session**:
+A user signed in to the editor in one browser. It is Flowtinus's own, whatever way the user signed in, and can be ended at any moment.
+_Avoid_: Login, token (a personal access token is an agent's)
+
+**Reauthentication**:
+Proving again who one is, inside a session, before a sensitive action: one is asked for when the last proof is more than 10 minutes old. Using the session is not a proof, and a reauthentication opens no new session.
+_Avoid_: Sign-in (that opens a session), re-login, sudo mode
+
+**Invitation**:
+A one-time link a server admin makes and sends to a person, who becomes a user of the server by using it. A new one voids the one before.
+_Avoid_: Sign-up, registration, setup code (that makes the first server admin)
+
+**Invited user**:
+A user made by a server admin who has not signed in yet. They may already be a member of workspaces, but do not count as an active admin of anything.
+_Avoid_: Pending user, guest
+
+**Deactivated user**:
+A user who can no longer enter, with their authorship and their places in workspaces kept. What they set up (schedules, webhooks, deployments) goes on: it is the workspace's.
+_Avoid_: Deleted user, blocked user, disabled user
+
+**Earlier email**:
+An email a user had before a server admin changed it. It stays theirs, and only gives git commits their author: nobody signs in, is found or is added to a workspace by it.
+_Avoid_: Alias, secondary email, old email
+
+**Access recovery**:
+A one-time link a server admin makes for a user who cannot sign in, to set a password or link an external identity, whichever the server allows.
+_Avoid_: Password reset (a server may have no passwords)
+
+**Emergency recovery**:
+What someone with access to the server itself starts when no server admin can sign in: a short, restricted session that can only recover a user's access or name a server admin.
+_Avoid_: Break-glass, root login, access recovery (a server admin does that one)
+
+**Emergency link**:
+The one-time link a command on the server itself makes for one user, and that opens an emergency session. A server has one at a time.
+_Avoid_: Recovery link (a server admin makes that one), setup code
+
+**Emergency session**:
+What an emergency link opens in one browser, for an hour at most: it recovers that user's access and makes them a server admin, each when asked, and reaches nothing else. It is not a session of the user, and never becomes one.
+_Avoid_: Admin session, temporary session, session (alone)
+
+**Server admin**:
+A user who manages the server's users and creates its workspaces. It gives no access to a workspace's content: for that they add themselves to the workspace as an admin, which is recorded.
+_Avoid_: Superuser, root, environment admin, admin (alone, it is a workspace's)
+
+**Setup code**:
+A one-time code made by a command on the server itself, with which the first server admin is created. None is made once the server has had a server admin.
+_Avoid_: Setup token, setup link, invitation
+
+**Identity event**:
+The record that someone signed in or out, or that what someone may do changed: who did it, to whom, when, from where and whether it succeeded. Server admins read them in the audit, and nobody changes one.
+_Avoid_: Log, audit log entry
 
 ### Scripts
 

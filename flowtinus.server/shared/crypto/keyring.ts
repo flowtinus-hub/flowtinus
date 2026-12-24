@@ -33,8 +33,8 @@ export function parseKeys(text: string | undefined): KeyEntry[] {
 }
 
 /**
- * DEV ONLY: a fixed key so a developer needs no setup. Anyone can read it here: an instance with real data must set
- * SECRETS_KEYS (the api refuses to start outside DEV without it).
+ * A fixed key so a developer needs no setup. Anyone can read it here: an instance with real data must set SECRETS_KEYS
+ * (appKeyring says who may go without it).
  */
 export const DEV_KEY: KeyEntry = { version: 'dev', key: new Uint8Array(32).fill(7) };
 

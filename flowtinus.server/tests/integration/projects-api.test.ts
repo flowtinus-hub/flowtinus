@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, BIA, insertUser, insertWorkspace, wsPath } from '../helpers/workspaces';
 import { openDatabase, type Database } from '#shared/database/database';
 import { createApp } from '../../api/app';
@@ -10,10 +11,10 @@ describe('/projects', () => {
     let app: ReturnType<typeof createApp>;
     const workspaceId = crypto.randomUUID();
 
-    const post = (body: unknown, headers: Record<string, string> = { 'x-user-id': ANA }) =>
+    const post = async (body: unknown, user = ANA) =>
         app.request(wsPath(workspaceId, '/projects'), {
             method: 'POST',
-            headers: { 'content-type': 'application/json', ...headers },
+            headers: { ...(await signedIn(db, user)), 'content-type': 'application/json' },
             body: typeof body === 'string' ? body : JSON.stringify(body),
         });
 
@@ -65,7 +66,7 @@ describe('/projects', () => {
 
     test('GET lists the projects, newest first, with icon and color', async () => {
         await post({ name: 'Finance', icon: 'wallet', color: 'amber' });
-        const response = await app.request(wsPath(workspaceId, '/projects'), { headers: { 'x-user-id': ANA } });
+        const response = await app.request(wsPath(workspaceId, '/projects'), { headers: await signedIn(db, ANA) });
 
         expect(response.status).toBe(200);
         const { items } = (await response.json()) as { items: { name: string; icon: string; color: string; createdAt: string }[] };
@@ -75,7 +76,7 @@ describe('/projects', () => {
     });
 
     test('PATCH edits, archive moves to ?status=archived, restore brings back', async () => {
-        const headers = { 'x-user-id': ANA, 'content-type': 'application/json' };
+        const headers = { ...(await signedIn(db, ANA)), 'content-type': 'application/json' };
         const { id } = (await (await post({ name: 'Lifecycle' })).json()) as { id: string };
 
         const patched = await app.request(wsPath(workspaceId, `/projects/${id}`), {
@@ -98,7 +99,7 @@ describe('/projects', () => {
     });
 
     test('PATCH: 409 on a name in use, 404 on an unknown project, 400 on an invalid status', async () => {
-        const headers = { 'x-user-id': ANA, 'content-type': 'application/json' };
+        const headers = { ...(await signedIn(db, ANA)), 'content-type': 'application/json' };
         const { id } = (await (await post({ name: 'Renamed later' })).json()) as { id: string };
 
         const conflict = await app.request(wsPath(workspaceId, `/projects/${id}`), {
@@ -117,7 +118,7 @@ describe('/projects', () => {
     });
 
     test('GET /projects/:id: active or archived, 404 when unknown', async () => {
-        const headers = { 'x-user-id': ANA };
+        const headers = await signedIn(db, ANA);
         const { id } = (await (await post({ name: 'Single' })).json()) as { id: string };
 
         const active = await app.request(wsPath(workspaceId, `/projects/${id}`), { headers });
@@ -134,15 +135,15 @@ describe('/projects', () => {
         // from another workspace of the user: not found
         const other = crypto.randomUUID();
         await insertWorkspace(db, other, 'other');
-        expect((await app.request(wsPath(other, `/projects/${id}`), { headers: { 'x-user-id': BIA } })).status).toBe(404);
+        expect((await app.request(wsPath(other, `/projects/${id}`), { headers: await signedIn(db, BIA) })).status).toBe(404);
     });
 
     test('401 without the user; 403 for a user who is not a member; 404 for a workspace that does not exist', async () => {
-        expect((await post({ name: 'Other' }, {})).status).toBe(401);
+        expect((await app.request(wsPath(workspaceId, '/projects'))).status).toBe(401);
         const outsider = await insertUser(db);
-        const refused = await post({ name: 'Other' }, { 'x-user-id': outsider });
+        const refused = await post({ name: 'Other' }, outsider);
         expect(refused.status).toBe(403);
         expect(await refused.json()).toEqual({ error: { code: 'forbidden', message: 'You are not a member of this workspace.' } });
-        expect((await app.request('/w/no-such-workspace/projects', { headers: { 'x-user-id': ANA } })).status).toBe(404);
+        expect((await app.request('/w/no-such-workspace/projects', { headers: await signedIn(db, ANA) })).status).toBe(404);
     });
 });

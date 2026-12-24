@@ -1,23 +1,23 @@
-import { Check, ChevronsUpDown, FolderKanban, History, KeyRound, LayoutGrid, Plug, Plus, Settings, TriangleAlert, GitPullRequest, CirclePause, Layers } from 'lucide-react';
+import { Check, ChevronsUpDown, FolderKanban, History, KeyRound, LayoutGrid, Plug, Plus, Settings, TriangleAlert, GitPullRequest, CirclePause, Layers, ScrollText, Users, Boxes } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { arrivedCount, CHANGES_CHANGED, GIT_STATUS_CHANGED, gitAhead, listArrivedDisabled, ONLY_PULL_REQUESTS, TREE_APPLIED, TRIGGERS_SWITCHED, type GitStatus } from '@/data/git/git-api';
 import { NavLink, useLocation, useNavigate } from 'react-router';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarRail, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
-import { connectionsPath, environmentsPath, projectsPath, RUNS_PATH, secretsPath, WORKERS_PATH, workspaceSettingsPath, WORKSPACES_PATH } from '@/app/paths';
-import { mockUser } from '@/auth/mock-user';
+import { AUDIT_PATH, connectionsPath, environmentsPath, projectsPath, RUNS_PATH, secretsPath, SERVER_WORKSPACES_PATH, USERS_PATH, WORKERS_PATH, workspaceSettingsPath, WORKSPACES_PATH } from '@/app/paths';
 import { useMe, useMenuWorkspace } from '@/data/workspaces/use-workspace';
 import { ROLE_LABEL, type Membership } from '@/data/workspaces/workspace';
 import { NewWorkspaceDialog } from '@/pages/workspaces/new-workspace-dialog';
 import { NavUser } from './nav-user';
 import { WorkerIcon } from '@/components/worker-icon';
+import { useServerKind } from '@/lib/server-connection';
 import { useGitStatus } from '@/data/git/git-status';
 import { DiskStatusItem } from './disk-status-item';
 
 // an item is also active on its sub-pages (/w/dev/projects/...)
 const isActive = (to: string, pathname: string) => pathname === to || pathname.startsWith(`${to}/`);
 
-/** the workspace's name at the top of the menu; a click: the user's other workspaces, all of them, a new one (admins of the environment) */
+/** the workspace's name at the top of the menu; a click: the user's other workspaces, all of them, a new one (server admins) */
 function WorkspaceSwitcher({
     current,
     workspaces,
@@ -161,6 +161,7 @@ export function AppSidebar() {
     const { state } = useMe();
     const workspaces = state.status === 'ready' ? state.me.workspaces : [];
     const current = useMenuWorkspace(workspaces);
+    const administers = useServerKind() === 'server' && state.status === 'ready' && state.me.isAdmin;
     const git = useGitStatus(current?.handle ?? null, pathname);
 
     // the current workspace's pages; the environment's at the bottom
@@ -176,6 +177,13 @@ export function AppSidebar() {
     const environmentItems = [
         { to: RUNS_PATH, label: 'Runs', icon: History },
         { to: WORKERS_PATH, label: 'Workers', icon: WorkerIcon },
+        ...(administers
+            ? [
+                  { to: USERS_PATH, label: 'Users', icon: Users },
+                  { to: SERVER_WORKSPACES_PATH, label: 'All workspaces', icon: Boxes },
+                  { to: AUDIT_PATH, label: 'Audit', icon: ScrollText },
+              ]
+            : []),
     ];
 
     return (
@@ -237,9 +245,7 @@ export function AppSidebar() {
                 </SidebarGroup>
             </SidebarContent>
 
-            <SidebarFooter>
-                <NavUser user={mockUser} />
-            </SidebarFooter>
+            <SidebarFooter>{state.status === 'ready' && <NavUser user={state.me} />}</SidebarFooter>
             <SidebarRail />
         </Sidebar>
     );

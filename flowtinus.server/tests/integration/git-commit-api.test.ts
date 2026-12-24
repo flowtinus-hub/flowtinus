@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, insertWorkspace, workspaceHandleOf, wsPath } from '../helpers/workspaces';
 import { commitFiles, createBranch, git } from '../helpers/git-repos';
 import { Keyring } from '#shared/crypto/keyring';
@@ -33,7 +34,7 @@ describe("with git on, a deploy is a Commit to the environment's branch", () => 
         const call = async (method: string, path: string, body?: unknown) => {
             const response = await app.request(wsPath(id, path), {
                 method,
-                headers: { 'x-user-id': ANA, 'content-type': 'application/json' },
+                headers: { ...(await signedIn(db, ANA)), 'content-type': 'application/json' },
                 body: body === undefined ? undefined : JSON.stringify(body),
             });
             return { status: response.status, body: (await response.json()) as any };
@@ -174,6 +175,28 @@ describe("with git on, a deploy is a Commit to the environment's branch", () => 
         expect(Object.keys(onBranch()).filter(path => path.includes('/flows/'))).toEqual([`${flowPath('Imports/Sales orders')}`]);
     });
 
+    test("a user's new name is the author of their next commits; those before keep the old one", async () => {
+        const { call, newFlow, relabel, repo } = await newWorkspace();
+        const rename = async (name: string) =>
+            expect(
+                (await app.request('/profile', { method: 'PATCH', headers: await signedIn(db, ANA), body: JSON.stringify({ name }) }))
+                    .status,
+            ).toBe(200);
+        const orders = await newFlow('Orders');
+        expect((await call('POST', `/flows/${orders}/deploy`)).status).toBe(200);
+        await rename('Ana Souza');
+        try {
+            await relabel(orders, 'Changed');
+            expect((await call('POST', `/flows/${orders}/deploy`)).status).toBe(200);
+        } finally {
+            await rename('Ana');
+        }
+        expect(git(repo, 'log', '-2', '--format=%an|%ae', 'dev').split('\n')).toEqual([
+            `Ana Souza|${ANA}@example.com`,
+            `Ana|${ANA}@example.com`,
+        ]);
+    });
+
     test('a commit made outside the app shows as its author, tied to an app user when the email matches', async () => {
         const { call, repo, newFlow, flowPath, onBranch } = await newWorkspace();
         const orders = await newFlow('Orders');
@@ -204,6 +227,14 @@ describe("with git on, a deploy is a Commit to the environment's branch", () => 
         expect((await call('POST', '/git/reconcile')).body.outcome).toBe('applied');
         view = (await call('GET', `/flows/${orders}/deployments`)).body;
         expect(view.history[0]).toMatchObject({ action: 'deploy', toNumber: 3, commit: back, by: known, byName: 'Known Someone' });
+
+        await db.query("UPDATE users SET email = 'someone.new@example.com' WHERE id = $1", [known]);
+        const labelled = files[path]!.replace('    type: start\n', '    type: start\n    label: Earlier email\n');
+        commitFiles(repo, 'dev', { ...files, [path]: labelled }, 'From a laptop still on the earlier email');
+        expect((await call('POST', '/git/reconcile')).body.outcome).toBe('applied');
+        view = (await call('GET', `/flows/${orders}/deployments`)).body;
+        expect(view.history[0]).toMatchObject({ toNumber: 4, by: known, byName: 'Known Someone' });
+        await db.query('DELETE FROM user_emails WHERE user_id = $1', [known]);
         await db.query('DELETE FROM users WHERE id = $1', [known]);
     });
 

@@ -5,6 +5,7 @@ dist
 .vscode
 .mcp-local.json
 .env
+.env.trial
 .tmp/
 
 flowtinus.server/data.local*

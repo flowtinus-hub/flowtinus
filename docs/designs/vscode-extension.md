@@ -210,7 +210,7 @@ editor's code on main, to the local server's row.
 - Run first saves the dirty files that belong to the tree (flows, scripts, connections, `project.yaml`,
   `workspace.yaml`), never other dirty files, then starts a test run. The local server reconciles the disk on Start Run;
   an invalid tree is refused, and the extension shows the refusal with a link to Problems.
-- No auth work: the extension sends the local server's seeded admin in `X-User-Id`, as the web editor's mock user does.
+- No auth work: the extension says nothing of who calls, and the local server takes every caller as its seeded server admin.
   The local server's compose file binds the port to `127.0.0.1` (a separate fix that lands before #86), so that API is
   not reachable from the LAN.
 

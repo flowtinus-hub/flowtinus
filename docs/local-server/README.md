@@ -18,13 +18,14 @@ stays yours: you branch, commit, push and open pull requests yourself.
 
 4. `docker compose up -d` in the flows repo, then `bun run editor` in the Flowtinus repo and open http://localhost:5180.
 
-`curl http://localhost:5190/health` answers `{"ok":true,"environment":"LOCAL"}`. Add `compose.yaml` to the flows repo's
-`.gitignore` if it is not meant for the others. `docker compose down` stops it; `docker compose down -v` also deletes
+`curl http://localhost:5190/health` answers `"environment":"LOCAL"`, with the workspaces, the branch and the commit of the
+clone. Add `compose.yaml` to the flows repo's `.gitignore` if it is not meant for the others. `docker compose down` stops it; `docker compose down -v` also deletes
 its Postgres.
 
 The api is on port 5190, as the editor expects: stop another Flowtinus server on that port first. It listens only on
-`127.0.0.1`, so only your machine reaches it: its routes take the user from a header, with no login, and another
-machine on the network must not get an admin api.
+`127.0.0.1`, so only your machine reaches it: there is no sign-in, and whoever calls is its one user, a server
+admin, whatever a header says. For the same reason it answers only to a local name (`localhost`, `*.localhost`, `127.0.0.1`, `[::1]`) and refuses a call from a page of another site. The MCP
+still needs its token.
 
 ## Edit in VS Code
 

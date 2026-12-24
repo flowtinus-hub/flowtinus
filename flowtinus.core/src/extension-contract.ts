@@ -1,1 +1,1 @@
-export const EXTENSION_CONTRACT_VERSION = 1;
+export const EXTENSION_CONTRACT_VERSION = 2;

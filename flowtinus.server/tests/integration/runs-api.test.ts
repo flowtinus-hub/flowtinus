@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, BIA, insertWorkspace, workspaceHandleOf, wsPath } from '../helpers/workspaces';
 import type { HttpRequest, HttpResponse, RunRecord } from '@flowtinus/core';
 import { Keyring } from '#shared/crypto/keyring';
@@ -25,7 +26,7 @@ describe('runs api', () => {
     let app: ReturnType<typeof createApp>;
     let projectId: string;
     const workspaceId = crypto.randomUUID();
-    const headers = { 'x-user-id': ANA, 'content-type': 'application/json' };
+    let headers: Record<string, string>;
     const sent: HttpRequest[] = [];
     let supervisor: Supervisor;
     let stopFollowing: () => Promise<void>;
@@ -99,6 +100,7 @@ describe('runs api', () => {
     beforeAll(async () => {
         db = await openDatabase('memory://');
         await insertWorkspace(db, workspaceId, 'acme');
+        headers = { ...(await signedIn(db, ANA)), 'content-type': 'application/json' };
         const keyring = new Keyring([{ version: 't', key: new Uint8Array(32).fill(5) }]);
         app = createApp(db, 'DEV', keyring);
         stopFollowing = await followRunEvents(db);
@@ -409,7 +411,7 @@ describe('runs api', () => {
         // another user's test run of the same flow is theirs: both kept
         const other = await app.request(wsPath(workspaceId, `/flows/${flowId}/runs`), {
             method: 'POST',
-            headers: { ...headers, 'x-user-id': BIA },
+            headers: { ...headers, ...(await signedIn(db, BIA)) },
             body: JSON.stringify({ mode: 'validation' }),
         });
         const otherId = ((await other.json()) as { id: string }).id;
@@ -681,7 +683,7 @@ describe('runs api, pins and Run from here', () => {
     let supervisor: Supervisor;
     let stopFollowing: () => Promise<void>;
     const workspaceId = crypto.randomUUID();
-    const headers = { 'x-user-id': ANA, 'content-type': 'application/json' };
+    let headers: Record<string, string>;
     const calls: string[] = [];
     const http = async (request: HttpRequest): Promise<HttpResponse> => {
         calls.push(request.url);
@@ -748,6 +750,7 @@ describe('runs api, pins and Run from here', () => {
     beforeAll(async () => {
         db = await openDatabase('memory://');
         await insertWorkspace(db, workspaceId, 'acme');
+        headers = { ...(await signedIn(db, ANA)), 'content-type': 'application/json' };
         const keyring = new Keyring([{ version: 't', key: new Uint8Array(32).fill(5) }]);
         app = createApp(db, 'DEV', keyring);
         stopFollowing = await followRunEvents(db);
@@ -879,7 +882,7 @@ describe('runs api, queued runs', () => {
     let app: ReturnType<typeof createApp>;
     let stopFollowing: () => Promise<void>;
     const workspaceId = crypto.randomUUID();
-    const headers = { 'x-user-id': ANA, 'content-type': 'application/json' };
+    let headers: Record<string, string>;
     const call = async (method: string, path: string, body?: unknown) => {
         const response = await app.request(wsPath(workspaceId, path), {
             method,
@@ -892,6 +895,7 @@ describe('runs api, queued runs', () => {
     beforeAll(async () => {
         db = await openDatabase('memory://');
         await insertWorkspace(db, workspaceId, 'acme');
+        headers = { ...(await signedIn(db, ANA)), 'content-type': 'application/json' };
         app = createApp(db, 'DEV');
         stopFollowing = await followRunEvents(db);
         // a live supervisor of "default" (none runs here: the runs stay queued); without one, a run is refused

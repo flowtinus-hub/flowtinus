@@ -1,4 +1,5 @@
-import { createBrowserRouter, Navigate } from 'react-router';
+import { createBrowserRouter, matchRoutes, Navigate, type RouteObject } from 'react-router';
+import { SignedIn } from '@/auth/signed-in';
 import { AppShell } from '@/layout/app-shell';
 import { FlowEditorPage } from '@/pages/flow-editor/flow-editor-page';
 import { FlowsPage } from '@/pages/flows/flows-page';
@@ -10,9 +11,20 @@ import { ScriptsPage } from '@/pages/project-scripts/scripts-page';
 import { SecretsPage } from '@/pages/workspace-secrets/secrets-page';
 import { WorkersPage } from '@/pages/workers/workers-page';
 import { TokensPage } from '@/pages/tokens/tokens-page';
+import { ProviderReturnPage } from '@/pages/provider-return/provider-return-page';
+import { ProfilePage } from '@/pages/profile/profile-page';
 import { WorkspaceSettingsPage } from '@/pages/workspaces/workspace-settings-page';
 import { EnvironmentsPage } from '@/pages/environments/environments-page';
 import { WorkspacesPage } from '@/pages/workspaces/workspaces-page';
+import { SignInPage } from '@/pages/sign-in/sign-in-page';
+import { SetupPage } from '@/pages/setup/setup-page';
+import { AuditPage } from '@/pages/audit/audit-page';
+import { EmergencyPage } from '@/pages/emergency/emergency-page';
+import { InvitePage, RecoverPage } from '@/pages/link/link-pages';
+import { ServerWorkspacesPage } from '@/pages/server-workspaces/server-workspaces-page';
+import { UsersPage } from '@/pages/users/users-page';
+import { AUDIT_PATH, EMERGENCY_PATH, INVITE_PATH, PROVIDER_RETURN_PATH, RECOVER_PATH, SERVER_WORKSPACES_PATH, SETUP_PATH, SIGN_IN_PATH, USERS_PATH } from './paths';
+import type { IsPage } from './page-after';
 import { HomeRedirect, WorkspaceScope } from './workspace-scope';
 
 /**
@@ -21,7 +33,7 @@ import { HomeRedirect, WorkspaceScope } from './workspace-scope';
  * tabs: flows, scripts, files. The runs, the workers, the list of workspaces and the user's access tokens are the environment's. The flow editor
  * has the whole screen (its own top bar, no sidebar), so it sits outside the shell. URLs in paths.ts.
  */
-export const router = createBrowserRouter([
+const pages: RouteObject[] = [
     {
         path: '/',
         element: <AppShell />,
@@ -50,6 +62,10 @@ export const router = createBrowserRouter([
             { path: 'runs/:runId/logs', element: <OldRunLogsUrl /> },
             { path: 'workers', element: <WorkersPage /> },
             { path: 'tokens', element: <TokensPage /> },
+            { path: 'profile', element: <ProfilePage /> },
+            { path: AUDIT_PATH, element: <AuditPage /> },
+            { path: USERS_PATH, element: <UsersPage /> },
+            { path: SERVER_WORKSPACES_PATH, element: <ServerWorkspacesPage /> },
         ],
     },
     {
@@ -57,4 +73,16 @@ export const router = createBrowserRouter([
         element: <WorkspaceScope />,
         children: [{ index: true, element: <FlowEditorPage /> }],
     },
+];
+
+const isPage: IsPage = pathname => matchRoutes(pages, pathname) !== null;
+
+export const router = createBrowserRouter([
+    { path: SIGN_IN_PATH, element: <SignInPage isPage={isPage} /> },
+    { path: SETUP_PATH, element: <SetupPage /> },
+    { path: INVITE_PATH, element: <InvitePage /> },
+    { path: RECOVER_PATH, element: <RecoverPage /> },
+    { path: EMERGENCY_PATH, element: <EmergencyPage /> },
+    { path: PROVIDER_RETURN_PATH, element: <ProviderReturnPage isPage={isPage} /> },
+    { element: <SignedIn />, children: pages },
 ]);

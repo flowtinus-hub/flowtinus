@@ -3,6 +3,29 @@
  * runs, the workers and the list of workspaces are the environment's.
  */
 
+export const SIGN_IN_PATH = '/login';
+
+export const signInPath = (next?: string) => (next && next !== '/' ? `${SIGN_IN_PATH}?next=${encodeURIComponent(next)}` : SIGN_IN_PATH);
+
+export const SETUP_PATH = '/setup';
+
+export const INVITE_PATH = '/invite';
+
+export const RECOVER_PATH = '/recover';
+
+export const EMERGENCY_PATH = '/emergency';
+
+export const PROVIDER_RETURN_PATH = '/provider-return';
+
+/** a one-time link to send: its token goes after the #, which a browser sends to no server */
+export const oneTimeLink = (path: string, token: string) => `${window.location.origin}${path}#${token}`;
+
+export const AUDIT_PATH = '/admin/audit';
+
+export const USERS_PATH = '/admin/users';
+
+export const SERVER_WORKSPACES_PATH = '/admin/workspaces';
+
 /** the user's workspaces (cards) */
 export const WORKSPACES_PATH = '/workspaces';
 
@@ -31,6 +54,8 @@ export const WORKERS_PATH = '/workers';
 
 /** the user's personal access tokens (for the MCP): theirs, not a workspace's */
 export const TOKENS_PATH = '/tokens';
+
+export const PROFILE_PATH = '/profile';
 
 /** a run's own page: its errors, logs, metrics and data (the tab in ?tab=) */
 export const runPath = (runId: string, tab?: string) => `/runs/${runId}${tab ? `?tab=${tab}` : ''}`;

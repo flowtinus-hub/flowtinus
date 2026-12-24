@@ -499,9 +499,9 @@ describe('MCP (/mcp)', () => {
         expect((await viewer.call('create_project', { workspace: ws, name: 'Theirs' })).body.error.code).toBe('forbidden');
     });
 
-    test('create_workspace: with the scope workspaces:write, and only for an admin of the environment', async () => {
+    test('create_workspace: with the scope workspaces:write, and only for a server admin', async () => {
         const created = await mcp.call('create_workspace', { handle: 'agents-ws', name: 'Agents' });
-        expect(created.body.error).toEqual({ code: 'forbidden', message: 'Only an admin of the environment can create workspaces.' });
+        expect(created.body.error).toEqual({ code: 'forbidden', message: 'Only a server admin can create workspaces.' });
 
         const envAdmin = await insertMember(db, workspaceId, { name: 'Root', isAdmin: true });
         const root = await connect(API_SCOPES, envAdmin);

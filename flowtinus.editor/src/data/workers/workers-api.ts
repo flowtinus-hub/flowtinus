@@ -1,5 +1,5 @@
 import { parseEvents } from '@/data/flows/run-events';
-import { api, apiHeaders, type ApiResult } from '@/lib/api';
+import { api, openStream, type ApiResult } from '@/lib/api';
 import type { Supervisor, WorkersOverview } from './worker';
 
 /*
@@ -48,15 +48,12 @@ export async function followWorkers(onValue: (value: WorkersOverview) => void, s
     let heard = Date.now();
     const watchdog = setInterval(() => Date.now() - heard > silentMs && stop(), Math.min(5000, silentMs / 2));
     try {
-        const response = await fetch('/api/workers/events', {
-            headers: { ...apiHeaders(), accept: 'text/event-stream' },
-            signal: own.signal,
-        });
-        if (!response.ok || !response.body) {
+        const stream = await openStream('/workers/events', own.signal);
+        if (!stream) {
             return;
         }
 
-        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
         let buffer = '';
         for (;;) {
             const { value, done } = await reader.read();

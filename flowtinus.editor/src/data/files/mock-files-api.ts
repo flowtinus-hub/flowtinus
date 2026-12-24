@@ -1,4 +1,4 @@
-import { mockUser } from '@/auth/mock-user';
+import { signedInAs } from '@/auth/session';
 import { failure, later, ok } from '@/data/mock-api';
 import type { ApiResult } from '@/lib/api';
 import { allFolders, contentsOf, fileName, join, nameError, parentOf, type FileEntry, type FilesListing } from './project-file';
@@ -77,7 +77,7 @@ export function uploadFiles(
             size: upload.size,
             contentType: upload.type || 'application/octet-stream',
             createdAt: new Date(),
-            createdBy: mockUser.id,
+            createdBy: signedInAs() ?? '',
             source: 'upload',
         });
         return path;

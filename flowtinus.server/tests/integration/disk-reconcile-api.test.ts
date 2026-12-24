@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { connectionToYaml, GITATTRIBUTES, projectToYaml, repoFlowToYaml, workspaceToYaml, type FlowFile, type FlowFileNode } from '@flowtinus/core';
 import { git } from '../helpers/git-repos';
-import { ANA } from '../helpers/workspaces';
 import { Keyring } from '#shared/crypto/keyring';
 import { openDatabase, type Database } from '#shared/database/database';
+import { seedLocal } from '#shared/database/seed-dev';
 import { DiskPoller } from '#features/git/disk-poller';
 import { gitOptions } from '#features/git/git-config';
 import { createApp } from '../../api/app';
@@ -75,7 +75,7 @@ describe('a local server reconciles the disk', () => {
     const call = async (method: string, path: string, body?: unknown) => {
         const response = await app.request(path, {
             method,
-            headers: { 'x-user-id': ANA, 'content-type': 'application/json' },
+            headers: { 'content-type': 'application/json' },
             body: body === undefined ? undefined : JSON.stringify(body),
         });
         return { status: response.status, body: (await response.json()) as any };
@@ -95,7 +95,7 @@ describe('a local server reconciles the disk', () => {
         mkdirSync(repo);
         git(repo, 'init', '--quiet', '--initial-branch=main');
         db = await openDatabase('memory://');
-        await db.query('INSERT INTO users (id, name, email, is_admin) VALUES ($1, $2, $3, true)', [ANA, 'Ana', 'ana@example.com']);
+        await seedLocal(db);
         const options = gitOptions('LOCAL', { clonesDir: join(dir, 'clones'), localRepo: repo });
         app = createApp(db, 'LOCAL', keyring, undefined, { git: options });
         clock = 0;

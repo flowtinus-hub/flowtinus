@@ -143,7 +143,7 @@ export function treeAnswer(tree: RepoTree, method: string, path: string): Answer
     }
     if (route === '/me') {
         const workspaces = tree.workspaces().map(handle => ({ workspaceId: handle, handle, name: handle, role: 'admin' }));
-        return ok({ ...ADMIN, isAdmin: true, workspaces });
+        return ok({ ...ADMIN, isAdmin: true, photoVersion: null, workspaces });
     }
     const [w, workspace, ...rest] = parts;
     if (w !== 'w' || workspace === undefined || !tree.workspaces().includes(workspace)) {
