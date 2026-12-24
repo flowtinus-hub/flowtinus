@@ -2,6 +2,7 @@ node_modules
 dist
 bun.lock
 POC_v0
+graphify-out
 flowtinus.perf/results
 flowtinus.server/data.local*
 *.local.json

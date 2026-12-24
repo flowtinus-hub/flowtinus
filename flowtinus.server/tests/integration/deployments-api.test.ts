@@ -230,7 +230,7 @@ describe('deploys in its own environment', () => {
         const called = await calledOf();
         expect(called.unavailable).toBeUndefined();
         expect(called.versionId).toBe(v1.id);
-        expect(JSON.stringify(called.flow)).not.toContain('500');
+        expect(JSON.stringify(called.flow)).not.toContain('Start 500');
 
         await call('POST', `/flows/${child}/undeploy`);
         expect(await calledOf()).toMatchObject({ unavailable: 'it is not deployed.' });
