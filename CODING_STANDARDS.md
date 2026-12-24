@@ -9,6 +9,12 @@ Judgement calls the reviewer applies to a diff. Formatting, import shape and bra
   adds zero comments by default; review every comment it adds against this. What goes: a doc comment restating a name or
   type, a header block summarizing a module, a pointer to an ADR or issue, a note describing a test fixture.
 
+## Unsaved edits in the editor
+
+- For each path that ends a session, saves or reloads, trace an unsaved edit through another tab, a pending autosave
+  timer, a request in flight and a page restored from history. Each edit is saved once, or the user is asked before it
+  is lost.
+
 ## GitHub workflows
 
 - A workflow that checks out this repository's code at a ref other than its own takes the default branch

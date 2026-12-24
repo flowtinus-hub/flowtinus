@@ -47,11 +47,13 @@ export default defineConfig({
             '@': fileURLToPath(new URL('./src', import.meta.url)),
         },
     },
+    ...(process.env.EDITOR_CACHE_DIR ? { cacheDir: process.env.EDITOR_CACHE_DIR } : {}),
     server: {
         port: 5180,
+        ...(process.env.EDITOR_PORT ? { host: '127.0.0.1', port: Number(process.env.EDITOR_PORT), strictPort: true } : {}),
         proxy: {
             '/api': {
-                target: 'http://localhost:5190',
+                target: `http://localhost:${process.env.API_PORT || 5190}`,
                 rewrite: path => path.replace(/^\/api/, ''),
                 configure: quietWhenServerIsDown,
             },

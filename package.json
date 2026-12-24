@@ -18,6 +18,7 @@
   ],
   "scripts": {
     "dev": "bun scripts/dev.ts",
+    "dev:isolated": "bun --no-env-file flowtinus.server/scripts/dev-isolated.ts",
     "start": "bun scripts/dev.ts",
     "editor": "bun run --cwd=flowtinus.editor dev",
     "vscode": "bun flowtinus.vscode/scripts/dev.ts",

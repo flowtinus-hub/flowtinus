@@ -12,5 +12,5 @@
     "noUnusedParameters": true,
     "types": ["bun"]
   },
-  "include": ["api", "supervisor", "worker", "features", "shared", "tests"]
+  "include": ["api", "supervisor", "worker", "features", "shared", "scripts", "tests"]
 }
