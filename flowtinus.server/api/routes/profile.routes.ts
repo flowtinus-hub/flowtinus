@@ -3,14 +3,14 @@ import { PHOTO_MAX_BYTES } from '#features/users/photo-format';
 import { readPhoto, removePhoto, rename, setPhoto } from '#features/users/profile';
 import { toHttpError, toHttpResult } from '#shared/use-cases/to-http-result';
 import type { AppEnv } from '../app-env';
-import { noneOnLocalServer } from '../middlewares/local-server';
+import { noIdentityOnLocalServer } from '../middlewares/local-server';
 import { bytesUpTo, jsonBody } from './request-input';
 
 const TOO_LARGE = `The photo has more than ${PHOTO_MAX_BYTES / 1024} KB.`;
 
 export function profileRoutes(local: boolean) {
     return new Hono<AppEnv>()
-        .use('*', noneOnLocalServer(local, 'profile to change'))
+        .use('*', noIdentityOnLocalServer(local, 'profile to change'))
         .patch('/', async c => toHttpResult(c, await rename(await jsonBody(c), c.get('useCase'))))
         .put('/photo', async c => {
             const bytes = await bytesUpTo(c, PHOTO_MAX_BYTES);

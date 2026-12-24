@@ -1,6 +1,3 @@
-# The reference proxy's image: Caddy with a real build of the editor. Built from the repository root.
-#
-#   docker compose --profile server --profile proxy build
 FROM oven/bun:1.4.4-slim AS editor
 
 WORKDIR /app

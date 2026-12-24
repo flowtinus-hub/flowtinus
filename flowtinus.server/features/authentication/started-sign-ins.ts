@@ -1,7 +1,7 @@
 import type { Database } from '#shared/database/database';
 import { pgJson } from '#shared/database/jsonb';
 import type { OidcChecks } from './oidc';
-import { hashOfSecret as hashOf } from './secret-value';
+import { hashOfSecret } from './secret-value';
 
 export const STARTED_MINUTES = 10;
 
@@ -29,7 +29,16 @@ export async function keepStarted(db: Database, { method, browser, checks, purpo
     await db.query(
         `INSERT INTO started_sign_ins (state_hash, browser_hash, method, nonce, code_verifier, purpose, expires_at)
          VALUES ($1, $2, $3, $4, $5, $6::text::jsonb, $7::timestamptz + $8::int * interval '1 minute')`,
-        [hashOf(checks.state), hashOf(browser), method, checks.nonce, checks.codeVerifier, pgJson(purpose), now, STARTED_MINUTES],
+        [
+            hashOfSecret(checks.state),
+            hashOfSecret(browser),
+            method,
+            checks.nonce,
+            checks.codeVerifier,
+            pgJson(purpose),
+            now,
+            STARTED_MINUTES,
+        ],
     );
 }
 
@@ -42,7 +51,7 @@ export async function takeStarted(
     const [row] = await db.query<{ nonce: string; code_verifier: string; purpose: SignInPurpose }>(
         `DELETE FROM started_sign_ins WHERE state_hash = $1 AND browser_hash = $2 AND method = $3 AND expires_at > $4
          RETURNING nonce, code_verifier, purpose`,
-        [hashOf(state), hashOf(browser), method, now],
+        [hashOfSecret(state), hashOfSecret(browser), method, now],
     );
     return row ? { checks: { state, nonce: row.nonce, codeVerifier: row.code_verifier }, purpose: row.purpose } : null;
 }

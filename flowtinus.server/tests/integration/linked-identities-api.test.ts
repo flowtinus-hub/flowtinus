@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { setPassword } from '#features/authentication/password';
+import { makeSetupCode } from '#features/authentication/setup';
 import type { OidcProvider } from '#shared/config/sign-in-methods';
 import { openDatabase, type Database } from '#shared/database/database';
 import { createApp } from '../../api/app';
 import { Browser } from '../helpers/browser';
-import { CLIENT, fakeOidc, type FakeOidc, type FakeSignIn } from '../helpers/fake-oidc';
+import { fakeOidc, providerAt, type FakeOidc, type FakeSignIn } from '../helpers/fake-oidc';
 import { insertUser } from '../helpers/workspaces';
 
 setDefaultTimeout(30_000);
@@ -26,16 +27,7 @@ describe('identities linked and users provisioned', () => {
     let root: Browser;
     let count = 0;
 
-    const provider = (id: string, fake: FakeOidc, settings: Settings = {}): OidcProvider => ({
-        id,
-        name: id.toUpperCase(),
-        issuer: fake.issuer,
-        ...CLIENT,
-        trustEmailWhenUnverifiedClaimMissing: false,
-        linkByEmail: false,
-        provision: false,
-        ...settings,
-    });
+    const provider = (id: string, fake: FakeOidc, settings: Settings = {}) => providerAt(fake.issuer, id, settings);
     const start = (password: boolean, ...providers: OidcProvider[]) => {
         app = createApp(db, 'DEV', undefined, undefined, {
             editorUrl: 'http://localhost',
@@ -235,6 +227,30 @@ describe('identities linked and users provisioned', () => {
                 ['identity-linked', { method: 'company' }],
                 ['user-provisioned', { method: 'company' }],
             ]);
+        });
+
+        test('is not made while the server is not set up: the same person then sets it up, and the next ones are', async () => {
+            configure({ provision: true });
+            await db.query('UPDATE server_setup SET done_at = NULL');
+            const [first, second] = [newPerson(), newPerson()];
+            const before = await userCount();
+            expect(await signIn(first)).toBe(UNKNOWN);
+            expect(await userCount()).toBe(before);
+            const failures = (await root.get('/admin/audit?action=sign-in&result=failure')).body.items;
+            expect(failures[0]).toMatchObject({
+                actor: { kind: 'unknown' },
+                details: { method: 'company', refused: 'setup-open', email: first.email },
+            });
+
+            const from = browser();
+            const code = await makeSetupCode(db, new Date(clock));
+            const address = await from.startSignIn('company', { purpose: 'setup', code, name: 'Ana', email: first.email });
+            expect(await from.comeBack(company.signIn(address, { claims: first }))).toBe('/');
+            expect(await me(from)).toMatchObject({ email: first.email, isAdmin: true });
+
+            const next = browser();
+            expect(await signIn(second, next)).toBe(IN);
+            expect(await me(next)).toMatchObject({ email: second.email, isAdmin: false });
         });
 
         test('keeps the name and the email whatever the provider says later', async () => {

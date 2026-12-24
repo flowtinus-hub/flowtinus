@@ -7,9 +7,8 @@ import { SignInRefused, type ExternalIdentity, type IdentityProof, type SignInAd
 const TIMEOUT_S = 10;
 const METADATA_MS = 60 * 60 * 1000;
 
-export const returnPath = (method: string) => `/auth/oidc/${method}/return`;
+const returnPath = (method: string) => `/auth/oidc/${method}/return`;
 
-/** what the return must match */
 export type OidcChecks = { state: string; nonce: string; codeVerifier: string };
 
 export type OidcAnswer = { query: string; checks: OidcChecks };

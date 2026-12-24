@@ -1,14 +1,15 @@
-import { Hono, type Context } from 'hono';
+import { Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { z } from 'zod';
 import type { OidcAdapter } from '#features/authentication/oidc';
+import { hashOfSecret } from '#features/authentication/secret-value';
 import { dropExpiredSessions } from '#features/authentication/session';
 import { checkSetupCode, SetupFields } from '#features/authentication/setup';
 import { recordWaits } from '#features/authentication/sign-in';
 import { takeAddressAttempt } from '#features/authentication/sign-in-attempts';
 import { finishSignIn, type Finished } from '#features/authentication/sign-in-with-provider';
 import { isFromSession, type FromSession, type SignInPurpose } from '#features/authentication/started-sign-ins';
-import { linkHashOf, readLink } from '#features/users/user-links';
+import { readLink } from '#features/users/user-links';
 import type { SessionConfig } from '#shared/config/session-limits';
 import type { Database } from '#shared/database/database';
 import { toHttpError } from '#shared/use-cases/to-http-result';
@@ -16,6 +17,7 @@ import type { RequestContext } from '#shared/use-cases/use-case-context';
 import { success, type UseCaseResult } from '#shared/use-cases/use-case-result';
 import { validate } from '#shared/use-cases/validate';
 import type { AppEnv } from '../app-env';
+import { requestContext } from '../middlewares/request-client';
 import { readSessionCookie, writeSessionCookie } from '../middlewares/session-auth';
 import { LinkToken } from './links.routes';
 import { EditorPage } from './editor-page';
@@ -72,7 +74,7 @@ export function oidcRoutes(db: Database, { editorUrl, adapters, ...sessions }: O
         return new Hono<AppEnv>();
     }
 
-    const requestOf = (c: Context<AppEnv>): RequestContext => ({ client: c.get('client'), now: now() });
+    const requestOf = requestContext(now);
 
     const purposeOf = async (start: z.output<typeof Start>, request: RequestContext): Promise<UseCaseResult<SignInPurpose>> => {
         if (start.purpose === 'sign-in') {
@@ -84,7 +86,7 @@ export function oidcRoutes(db: Database, { editorUrl, adapters, ...sessions }: O
             return checked.ok ? success({ kind: start.purpose, name, email, ...checked.value }) : checked;
         }
         const link = await readLink(db, start.purpose, start.token, request.now);
-        return link.ok ? success({ kind: start.purpose, linkHash: linkHashOf(start.token) }) : link;
+        return link.ok ? success({ kind: start.purpose, linkHash: hashOfSecret(start.token) }) : link;
     };
 
     return new Hono<AppEnv>()

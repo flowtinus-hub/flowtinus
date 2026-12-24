@@ -14,7 +14,7 @@ import { GetPinsHandler, SetPinHandler, UnpinHandler } from '#features/pins/pin-
 import { SetFlowWorkerTagHandler } from '#features/flows/set-flow-worker-tag/set-flow-worker-tag-handler';
 import { DeployFlowHandler } from '#features/deployments/deploy-flow/deploy-flow-handler';
 import { DeployVersionHandler } from '#features/deployments/deploy-version/deploy-version-handler';
-import { offOnLocalServer } from '../middlewares/local-server';
+import { gitOffOnLocalServer } from '../middlewares/local-server';
 import { EmergencyRollbackChecksHandler, EmergencyRollbackHandler, EndEmergencyRollbackHandler } from '#features/deployments/emergency-rollback/emergency-rollback-handlers';
 import { MakeGitMatchHandler } from '#features/deployments/emergency-rollback/make-git-match-handler';
 import { GetDeploymentsHandler } from '#features/deployments/get-deployments/get-deployments-handler';
@@ -112,7 +112,7 @@ export function flowsRoutes() {
         .get('/:id/deployments', async c =>
             toHttpResult(c, await new GetDeploymentsHandler().handle({ id: c.req.param('id') }, c.get('useCase'))),
         )
-        .post('/:id/deploy', offOnLocalServer(DEPLOY), async c =>
+        .post('/:id/deploy', gitOffOnLocalServer(DEPLOY), async c =>
             toHttpResult(
                 c,
                 await new DeployFlowHandler().handle(
@@ -121,13 +121,13 @@ export function flowsRoutes() {
                 ),
             ),
         )
-        .post('/:id/versions/:versionId/deploy', offOnLocalServer(DEPLOY), async c =>
+        .post('/:id/versions/:versionId/deploy', gitOffOnLocalServer(DEPLOY), async c =>
             toHttpResult(
                 c,
                 await new DeployVersionHandler().handle({ id: c.req.param('id'), versionId: c.req.param('versionId') }, c.get('useCase')),
             ),
         )
-        .get('/:id/versions/:versionId/emergency-rollback', offOnLocalServer(EMERGENCY_ROLLBACK), async c =>
+        .get('/:id/versions/:versionId/emergency-rollback', gitOffOnLocalServer(EMERGENCY_ROLLBACK), async c =>
             toHttpResult(
                 c,
                 await new EmergencyRollbackChecksHandler().handle(
@@ -136,7 +136,7 @@ export function flowsRoutes() {
                 ),
             ),
         )
-        .post('/:id/versions/:versionId/emergency-rollback', offOnLocalServer(EMERGENCY_ROLLBACK), async c =>
+        .post('/:id/versions/:versionId/emergency-rollback', gitOffOnLocalServer(EMERGENCY_ROLLBACK), async c =>
             toHttpResult(
                 c,
                 await new EmergencyRollbackHandler().handle(
@@ -145,13 +145,13 @@ export function flowsRoutes() {
                 ),
             ),
         )
-        .delete('/:id/emergency-rollback', offOnLocalServer(EMERGENCY_ROLLBACK), async c =>
+        .delete('/:id/emergency-rollback', gitOffOnLocalServer(EMERGENCY_ROLLBACK), async c =>
             toHttpResult(c, await new EndEmergencyRollbackHandler().handle({ id: c.req.param('id') }, c.get('useCase'))),
         )
-        .post('/:id/emergency-rollback/match-git', offOnLocalServer(EMERGENCY_ROLLBACK), async c =>
+        .post('/:id/emergency-rollback/match-git', gitOffOnLocalServer(EMERGENCY_ROLLBACK), async c =>
             toHttpResult(c, await new MakeGitMatchHandler().handle({ id: c.req.param('id') }, c.get('useCase'))),
         )
-        .post('/:id/undeploy', offOnLocalServer(DEPLOY), async c =>
+        .post('/:id/undeploy', gitOffOnLocalServer(DEPLOY), async c =>
             toHttpResult(c, await new UndeployFlowHandler().handle({ id: c.req.param('id') }, c.get('useCase'))),
         )
         .post('/:id/versions/:versionId/restore-draft', async c =>

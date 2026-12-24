@@ -2,7 +2,6 @@ import type { createApp } from '../../api/app';
 
 type App = Pick<ReturnType<typeof createApp>, 'request'>;
 
-/** one browser: it keeps its cookies from one request to the next */
 export class Browser {
     readonly cookies = new Map<string, string>();
 

@@ -4,7 +4,7 @@ import type { Database } from '#shared/database/database';
 import type { RequestContext } from '#shared/use-cases/use-case-context';
 import { fail, success, type UseCaseResult } from '#shared/use-cases/use-case-result';
 import { hasPassword } from './password';
-import { endSessions, type SessionIdentity } from './session';
+import { endSessions, lockSessionUser, type SessionIdentity } from './session';
 
 type LinkedIdentity = { id: string; issuer: string; method: string; linkedAt: Date };
 
@@ -31,14 +31,14 @@ export async function usableMethods(db: Database, userId: string, methods: SignI
 /** null: the session ended meanwhile. The user's row stays locked: of two at once, the second counts what the first left */
 export async function unlinkIdentity(
     db: Database,
-    { userId, sessionId }: SessionIdentity,
+    session: SessionIdentity,
     id: string,
     methods: SignInMethods,
     request: RequestContext,
 ): Promise<UseCaseResult<{ endedSessions: number }> | null> {
+    const { userId, sessionId } = session;
     return db.transaction(async tx => {
-        await tx.query('SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE', [userId]);
-        if ((await tx.query('SELECT 1 FROM sessions WHERE id = $1', [sessionId])).length === 0) {
+        if (!(await lockSessionUser(tx, session))) {
             return null;
         }
         const identity = (await linkedIdentities(tx, userId)).find(linked => linked.id === id);

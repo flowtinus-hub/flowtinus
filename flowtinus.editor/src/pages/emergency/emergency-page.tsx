@@ -3,7 +3,7 @@ import { Navigate, useLocation, useSearchParams } from 'react-router';
 import { TriangleAlert } from 'lucide-react';
 import { EMERGENCY_PATH, SIGN_IN_PATH } from '@/app/paths';
 import { ConfirmDialog, type ConfirmTarget } from '@/components/confirm-dialog';
-import { PasswordField } from '@/components/password-field';
+import { differentPasswords, NewPasswordFields, NO_PASSWORD, type NewPasswordErrors } from '@/components/new-password-fields';
 import { ProviderButtonList } from '@/components/provider-buttons';
 import { Refusal } from '@/components/refusal';
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,7 @@ import { PublicPage } from '@/layout/public-page';
 import { RetryPage } from '@/layout/retry-page';
 import type { ApiError, ApiResult } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
+import { loadAfresh } from '@/lib/load-afresh';
 
 const TITLE = 'Emergency recovery';
 
@@ -46,9 +47,8 @@ function NotOpen({ error, onRetry, children }: { error: ApiError; onRetry: () =>
     );
 }
 
-/** a full load: nothing in memory from before */
 const SignInButton = () => (
-    <Button variant="outline" onClick={() => window.location.replace(SIGN_IN_PATH)}>
+    <Button variant="outline" onClick={() => loadAfresh(SIGN_IN_PATH)}>
         Sign in
     </Button>
 );
@@ -79,7 +79,7 @@ function OpenLink({ token }: { token: string }) {
         setBusy(true);
         const result = await openEmergencySession(token);
         if (result.ok) {
-            window.location.replace(EMERGENCY_PATH);
+            loadAfresh(EMERGENCY_PATH);
             return;
         }
         setBusy(false);
@@ -208,7 +208,7 @@ function Actions({ session: { user, expiresAt }, methods, run, reload }: Actions
             onConfirm: async () => {
                 const result = await endEmergencySession();
                 if (result.ok) {
-                    window.location.replace(SIGN_IN_PATH);
+                    loadAfresh(SIGN_IN_PATH);
                 }
                 return unlessOver(result);
             },
@@ -267,33 +267,22 @@ function Actions({ session: { user, expiresAt }, methods, run, reload }: Actions
 }
 
 function PasswordForm({ email, onSubmit }: { email: string; onSubmit: (password: string, onDone: () => void) => void }) {
-    const [password, setPassword] = useState('');
-    const [again, setAgain] = useState('');
-    const [different, setDifferent] = useState(false);
+    const [typed, setTyped] = useState(NO_PASSWORD);
+    const [errors, setErrors] = useState<NewPasswordErrors>({});
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        setDifferent(again !== password);
-        if (again === password) {
-            onSubmit(password, () => {
-                setPassword('');
-                setAgain('');
-            });
+        const different = differentPasswords(typed);
+        setErrors(different ?? {});
+        if (!different) {
+            onSubmit(typed.password, () => setTyped(NO_PASSWORD));
         }
     };
     return (
         <form className="grid gap-4" noValidate onSubmit={submit}>
             <input type="email" autoComplete="username" value={email} readOnly hidden />
-            <PasswordField id="password" label="New password" value={password} onChange={setPassword} />
-            <p className="-mt-2 text-xs text-muted-foreground">15 characters or more: a few words are fine.</p>
-            <PasswordField
-                id="again"
-                label="New password again"
-                value={again}
-                error={different ? 'The two passwords are not the same.' : undefined}
-                onChange={setAgain}
-            />
-            <Button type="submit" disabled={!password}>
+            <NewPasswordFields value={typed} errors={errors} onChange={change => setTyped(current => ({ ...current, ...change }))} />
+            <Button type="submit" disabled={!typed.password}>
                 Set the password
             </Button>
         </form>

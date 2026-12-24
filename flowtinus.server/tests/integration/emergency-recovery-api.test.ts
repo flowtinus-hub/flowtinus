@@ -3,12 +3,12 @@ import { makeEmergencyLink, needsEmergencyRecovery } from '#features/authenticat
 import { hasPassword, setPassword } from '#features/authentication/password';
 import { endSessionsOfRemovedMethods } from '#features/authentication/session';
 import { SESSION_LIMITS } from '#shared/config/session-limits';
-import type { OidcProvider, SignInMethods } from '#shared/config/sign-in-methods';
+import type { SignInMethods } from '#shared/config/sign-in-methods';
 import { openDatabase, type Database } from '#shared/database/database';
 import { createLogger } from '#shared/logging/logger';
 import { createApp } from '../../api/app';
 import { Browser } from '../helpers/browser';
-import { CLIENT, fakeOidc, type FakeOidc } from '../helpers/fake-oidc';
+import { fakeOidc, providerAt, type FakeOidc } from '../helpers/fake-oidc';
 import { insertMember, insertUser, insertWorkspace, workspaceHandleOf } from '../helpers/workspaces';
 
 setDefaultTimeout(30_000);
@@ -55,15 +55,7 @@ describe('the emergency recovery', () => {
     let count = 0;
 
     const configure = (password: boolean, withProvider: boolean) => {
-        const provider: OidcProvider = {
-            id: 'company',
-            name: 'Company',
-            issuer: company.issuer,
-            ...CLIENT,
-            trustEmailWhenUnverifiedClaimMissing: false,
-            linkByEmail: false,
-            provision: false,
-        };
+        const provider = providerAt(company.issuer, 'company', { name: 'Company' });
         methods = { password, providers: withProvider ? [provider] : [] };
         const logger = createLogger({ service: 'api', level: 'debug', format: 'json', write: line => void lines.push(line) });
         app = createApp(db, 'DEV', undefined, logger, { editorUrl: 'http://localhost', now: () => new Date(clock), signIn: methods });

@@ -8,7 +8,7 @@ import { forgiveAttempts } from '#features/authentication/sign-in-attempts';
 import type { Database } from '#shared/database/database';
 import type { RequestContext } from '#shared/use-cases/use-case-context';
 import { fail, success, type UseCaseResult } from '#shared/use-cases/use-case-result';
-import type { ManagedUser } from './server-admin';
+import { MANAGED_USER, type ManagedUser } from './server-admin';
 import { changeStatus } from './user-life';
 
 export type LinkKind = 'invitation' | 'recovery';
@@ -16,8 +16,6 @@ export type LinkKind = 'invitation' | 'recovery';
 const HOURS: Record<LinkKind, number> = { invitation: 7 * 24, recovery: 1 };
 
 const WHAT: Record<LinkKind, string> = { invitation: 'invitation', recovery: 'recovery link' };
-
-export const linkHashOf = hashOfSecret;
 
 /** `token`: shown once to who made it, and kept nowhere */
 export type NewLink = { token: string; expiresAt: string };
@@ -29,7 +27,7 @@ export async function makeLink(tx: Database, userId: string, kind: LinkKind, now
     await tx.query(
         `INSERT INTO user_links (user_id, kind, token_hash, expires_at) VALUES ($1, $2, $3, $4)
          ON CONFLICT (user_id, kind) DO UPDATE SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at`,
-        [userId, kind, linkHashOf(token), expiresAt],
+        [userId, kind, hashOfSecret(token), expiresAt],
     );
     return { token, expiresAt: expiresAt.toISOString() };
 }
@@ -38,8 +36,7 @@ type LinkedUser = ManagedUser & InvitedUser & { name: string };
 
 async function userOfLink(db: Database, kind: LinkKind, linkHash: string, now: Date): Promise<LinkedUser | null> {
     const [user] = await db.query<LinkedUser>(
-        `SELECT u.id, u.name, u.email, u.status, u.is_admin AS "isAdmin", u.activated_at IS NOT NULL AS "everActive",
-                l.provider_method AS "providerMethod", l.provider_email AS "providerEmail"
+        `SELECT ${MANAGED_USER}, u.name, l.provider_method AS "providerMethod", l.provider_email AS "providerEmail"
            FROM user_links l JOIN users u ON u.id = l.user_id
           WHERE l.kind = $1 AND l.token_hash = $2 AND l.expires_at > $3 AND u.status = $4`,
         [kind, linkHash, now, kind === 'invitation' ? 'invited' : 'active'],
@@ -57,7 +54,7 @@ export async function readLink(
     token: string,
     now: Date,
 ): Promise<UseCaseResult<{ name: string; email: string }>> {
-    const user = await userOfLink(db, kind, linkHashOf(token), now);
+    const user = await userOfLink(db, kind, hashOfSecret(token), now);
     return user ? success({ name: user.name, email: user.email }) : notGood(kind);
 }
 

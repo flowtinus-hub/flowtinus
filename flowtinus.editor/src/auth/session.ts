@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { signInPath } from '@/app/paths';
+import { loadAfresh } from '@/lib/load-afresh';
 import { hasUnsentEdits } from './unsent-edits';
 import { claimStorage, clearBrowserData, clearTabData, markSessionEnded } from './user-storage';
 
@@ -83,11 +84,10 @@ export function closePage(status: Over) {
 /** home sends whoever is not signed in to the sign-in */
 export const leaveClosedPage = () => leaveTo('/');
 
-export function leaveTo(path: string) {
+function leaveTo(path: string) {
     moveTo({ status: 'leaving' });
     clearTabData();
-    // a full load: nothing in memory outlives the session
-    window.location.replace(path);
+    loadAfresh(path);
 }
 
 export function leaveSignedOut() {

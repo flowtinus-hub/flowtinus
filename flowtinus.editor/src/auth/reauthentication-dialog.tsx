@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { ProviderWindowButtons } from '@/components/provider-window-buttons';
+import { Refusal } from '@/components/refusal';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -51,7 +52,7 @@ function Reauthentication({ email }: { email: string }) {
             <DialogHeader>
                 <DialogTitle>Confirm it is you</DialogTitle>
                 <DialogDescription>
-                    {password ? `Enter the password of ${email} to go on.` : `Sign in again as ${email} to go on.`}
+                    {password ? `Enter the password of ${email} to go on.` : `Prove again that you are ${email} to go on.`}
                 </DialogDescription>
             </DialogHeader>
             {password && <ReauthenticationForm email={email} />}
@@ -107,11 +108,7 @@ function ReauthenticationForm({ email }: { email: string }) {
                     onChange={event => setPassword(event.target.value)}
                 />
             </div>
-            {failure && (
-                <p className="text-sm text-destructive" role="alert">
-                    {failure}
-                </p>
-            )}
+            <Refusal text={failure} />
             <div className="flex justify-end gap-2">
                 <Button type="button" variant="outline" onClick={() => answerIdentity(false)}>
                     Cancel

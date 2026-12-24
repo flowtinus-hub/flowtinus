@@ -1,3 +1,5 @@
+import type { OidcProvider } from '#shared/config/sign-in-methods';
+
 type Claims = Record<string, unknown>;
 
 export type FakeSignIn = {
@@ -14,7 +16,17 @@ const encoded = (value: unknown) => Buffer.from(JSON.stringify(value)).toString(
 
 export const CLIENT = { clientId: 'flowtinus', clientSecret: 'the secret of the tests' };
 
-/** an identity provider that checks what a real one would: the client, the return address, the PKCE verifier, one use of a code */
+export const providerAt = (issuer: string, id: string, more: Partial<OidcProvider> = {}): OidcProvider => ({
+    id,
+    name: id.toUpperCase(),
+    issuer,
+    ...CLIENT,
+    trustEmailWhenUnverifiedClaimMissing: false,
+    linkByEmail: false,
+    provision: false,
+    ...more,
+});
+
 export async function fakeOidc() {
     const keys = await newKeys();
     const otherKeys = await newKeys();

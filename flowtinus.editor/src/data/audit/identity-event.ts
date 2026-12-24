@@ -56,7 +56,7 @@ export const ACTION_LABEL: Record<string, string> = {
     'workspace-entered': 'Server admin entered a workspace',
     'identity-linked': 'Identity linked',
     'identity-unlinked': 'Identity unlinked',
-    'user-provisioned': 'User made by a provider',
+    'user-provisioned': 'User provisioned',
     'emergency-recovery-created': 'Emergency recovery made',
     'emergency-recovery-used': 'Emergency recovery used',
 };

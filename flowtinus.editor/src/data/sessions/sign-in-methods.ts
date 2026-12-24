@@ -5,7 +5,7 @@ export type SignInProvider = { id: string; name: string };
 
 export type SignInMethods = { password: boolean; providers: SignInProvider[] };
 
-export const getSignInMethods = () => api<SignInMethods>('/auth/methods');
+const getSignInMethods = () => api<SignInMethods>('/auth/methods');
 
 /** `method`: of the provider it signs in through; `name`: the provider's */
 export type LinkedIdentity = { id: string; method: string; name: string; linkedAt: Date };
@@ -25,7 +25,6 @@ export async function getOwnMethods(): Promise<ApiResult<OwnMethods>> {
 
 export const unlinkIdentity = (id: string) => api(`/auth/identities/${id}`, { method: 'DELETE' });
 
-/** the address of the provider to go to, for someone already signed in */
 export const startFromSession = (what: 'link' | 'reauthenticate', provider: string, next?: string) =>
     api<{ url: string }>(`/auth/oidc/${provider}/${what}`, { method: 'POST', body: { next } });
 
@@ -41,7 +40,6 @@ export type SignInStart =
     | { purpose: 'invitation' | 'recovery'; token: string }
     | { purpose: 'setup'; code: string; name: string; email: string };
 
-/** the address of the provider to go to */
 export const startSignIn = (provider: string, start: SignInStart) =>
     api<{ url: string }>(`/auth/oidc/${provider}/start`, { method: 'POST', body: start });
 

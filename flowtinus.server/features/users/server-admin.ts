@@ -10,10 +10,11 @@ export async function requireServerAdmin(db: Database, userId: string, what: str
     return rows.length > 0 ? null : fail('forbidden', `Only a server admin can ${what}.`);
 }
 
-/** a server admin and the request they make */
 export type AdminRequest = RequestContext & { db: Database; userId: string };
 
 export type ManagedUser = { id: string; email: string; status: UserStatus; isAdmin: boolean; everActive: boolean };
+
+export const MANAGED_USER = 'u.id, u.email, u.status, u.is_admin AS "isAdmin", u.activated_at IS NOT NULL AS "everActive"';
 
 /**
  * A change only a server admin makes. The rows of every server admin and of the user changed stay locked, in the order
@@ -28,8 +29,7 @@ export async function asServerAdmin<T>(
 ): Promise<UseCaseResult<T>> {
     return transactionAgainIfBeaten(db, async tx => {
         const locked = await tx.query<ManagedUser>(
-            `SELECT id, email, status, is_admin AS "isAdmin", activated_at IS NOT NULL AS "everActive"
-               FROM users WHERE is_admin OR id = $1 OR id = $2 ORDER BY id FOR NO KEY UPDATE`,
+            `SELECT ${MANAGED_USER} FROM users u WHERE u.is_admin OR u.id = $1 OR u.id = $2 ORDER BY u.id FOR NO KEY UPDATE`,
             [userId, targetId ?? null],
         );
         return (await requireServerAdmin(tx, userId, what)) ?? work(tx, locked);

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { requireServerAdmin } from '#features/users/server-admin';
+import { existingPage } from '#shared/use-cases/existing-page';
 import type { UseCaseContext } from '#shared/use-cases/use-case-context';
 import type { UseCaseHandler } from '#shared/use-cases/use-case-handler';
 import { success, type UseCaseResult } from '#shared/use-cases/use-case-result';
@@ -117,7 +118,7 @@ export class ListEventsHandler implements UseCaseHandler<EventPage> {
             [...filters, parsed.value.upTo ?? null],
         );
         const { total, upTo } = count!;
-        const page = Math.min(parsed.value.page, Math.max(1, Math.ceil(total / PAGE_SIZE)));
+        const page = existingPage(parsed.value.page, total, PAGE_SIZE);
         const rows = await ctx.db.query<Row>(
             `${MATCHES}
              SELECT e.id::text AS id, e.at, e.action, e.category, e.result, e.details, e.address, e.browser,

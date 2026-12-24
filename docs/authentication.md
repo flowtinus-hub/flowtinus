@@ -96,7 +96,7 @@ each other and of `trustEmailWhenUnverifiedClaimMissing`, and need an email prov
   gives someone's address to another person: whoever proves the address enters as that user.
 - `provision`: a user is made, with the name and the email the provider says, no workspace and no privilege. With
   `provisionDomains`, only for emails of those domains, compared whole: `example.com` does not include `sub.example.com`.
-  Without it, anyone who can have an identity at the provider gets a user.
+  Without it, anyone who can have an identity at the provider gets a user. Nobody is provisioned before the server is set up.
 
 | `linkByEmail` | `provision` | The email of an active user | An email no user has or had |
 | ------------- | ----------- | --------------------------- | --------------------------- |
@@ -148,14 +148,14 @@ on, sign in. The link, its use and each action are in `/admin/audit`.
 
 ## Examples
 
-| Scenario                                                          | Sign-in                           |
-| ----------------------------------------------------------------- | --------------------------------- |
-| [Local server](#local-server)                                     | none: whoever calls is its admin  |
-| [Development of this repository](#development-of-this-repository) | a password, with seeded users     |
-| [Independent server](#independent-server)                         | a password                        |
-| [Corporate server](#corporate-server)                             | OIDC only                         |
-| [Hybrid server](#hybrid-server)                                   | a password and several providers  |
-| [Keycloak and the HTTPS proxy](#keycloak-and-the-https-proxy)     | development of the sign-in itself |
+| Scenario                                                          | Sign-in                                 |
+| ----------------------------------------------------------------- | --------------------------------------- |
+| [Local server](#local-server)                                     | none: whoever calls is its server admin |
+| [Development of this repository](#development-of-this-repository) | a password, with seeded users           |
+| [Independent server](#independent-server)                         | a password                              |
+| [Corporate server](#corporate-server)                             | OIDC only                               |
+| [Hybrid server](#hybrid-server)                                   | a password and several providers        |
+| [Keycloak and the HTTPS proxy](#keycloak-and-the-https-proxy)     | development of the sign-in itself       |
 
 The last four run the whole product in Docker behind [the reference proxy](#the-reference-proxy), at https://localhost:8443. The
 browser warns about the certificate: see there. The three servers below are made in a Compose project of their own,

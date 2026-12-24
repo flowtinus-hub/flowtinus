@@ -7,6 +7,7 @@ import type { RequestContext } from '#shared/use-cases/use-case-context';
 import { linkIdentity, provenEmail, userLinkedTo } from './external-identities';
 import { SignInRefused } from './identity';
 import type { OidcProof } from './oidc';
+import { isSetupOpen } from './setup';
 
 type Owner = { userId: string; status: UserStatus; current: boolean };
 
@@ -45,6 +46,10 @@ export async function userOfNewIdentity(tx: Database, proof: OidcProof, provider
     const domain = email.slice(email.lastIndexOf('@') + 1).toLowerCase();
     if (!UserEmail.safeParse(email).success || (provider.provisionDomains && !provider.provisionDomains.includes(domain))) {
         return refuse('email-not-taken');
+    }
+    // the first person of a server is its first server admin: a user made before would keep them from the setup
+    if (await isSetupOpen(tx)) {
+        return refuse('setup-open');
     }
     return provision(tx, proof, email, provider.id, request);
 }

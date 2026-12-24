@@ -21,7 +21,6 @@ export const endEmergencySession = () => api(SESSION, { method: 'DELETE' });
 
 export const recoverWithPassword = (password: string) => api(`${SESSION}/password`, { method: 'POST', body: { password } });
 
-/** the address of the provider to go to */
 export const recoverWithProvider = (provider: string) => api<{ url: string }>(`${SESSION}/oidc/${provider}/start`, { method: 'POST' });
 
 export const nameServerAdmin = () => api(`${SESSION}/server-admin`, { method: 'POST' });

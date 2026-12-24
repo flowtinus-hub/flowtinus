@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { ConfirmDialog, type ConfirmTarget } from '@/components/confirm-dialog';
+import { Refusal } from '@/components/refusal';
 import { Button } from '@/components/ui/button';
 import { UserAvatar } from '@/components/user-avatar';
 import { removePhoto, setPhoto } from '@/data/profile/profile-api';
@@ -70,11 +71,7 @@ export function PhotoField({ user, onChanged }: { user: Me; onChanged: () => Pro
                     )}
                 </div>
                 <p className="text-xs text-muted-foreground">PNG, JPEG or WebP. The middle of the image is used.</p>
-                {error && (
-                    <p role="alert" className="text-sm text-destructive">
-                        {error}
-                    </p>
-                )}
+                <Refusal text={error} />
             </div>
             <input
                 ref={input}

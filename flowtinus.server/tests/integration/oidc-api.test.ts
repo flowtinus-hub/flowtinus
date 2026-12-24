@@ -8,7 +8,7 @@ import { openDatabase, type Database } from '#shared/database/database';
 import { createLogger } from '#shared/logging/logger';
 import { createApp } from '../../api/app';
 import { Browser } from '../helpers/browser';
-import { CLIENT, fakeOidc, type FakeOidc, type FakeSignIn } from '../helpers/fake-oidc';
+import { CLIENT, fakeOidc, providerAt, type FakeOidc, type FakeSignIn } from '../helpers/fake-oidc';
 import { insertUser } from '../helpers/workspaces';
 
 setDefaultTimeout(30_000);
@@ -27,16 +27,7 @@ describe('signing in through an identity provider', () => {
     let lines: string[];
     let count = 0;
 
-    const provider = (id: string, fake: FakeOidc, more: Partial<OidcProvider> = {}): OidcProvider => ({
-        id,
-        name: id.toUpperCase(),
-        issuer: fake.issuer,
-        ...CLIENT,
-        trustEmailWhenUnverifiedClaimMissing: false,
-        linkByEmail: false,
-        provision: false,
-        ...more,
-    });
+    const provider = (id: string, fake: FakeOidc, more: Partial<OidcProvider> = {}) => providerAt(fake.issuer, id, more);
     const configure = (signIn: Partial<SignInMethods> = {}) => {
         const methods = { password: true, providers: [provider('company', company), provider('partner', partner)], ...signIn };
         const logger = createLogger({ service: 'api', level: 'debug', format: 'json', write: line => void lines.push(line) });

@@ -9,6 +9,7 @@ import type { SessionConfig } from '#shared/config/session-limits';
 import type { Database } from '#shared/database/database';
 import type { AppEnv } from '../app-env';
 import { passwordSignIn } from '../middlewares/password-sign-in';
+import { requestContext } from '../middlewares/request-client';
 import { readSessionCookie, writeSessionCookie } from '../middlewares/session-auth';
 import { jsonBody } from './request-input';
 import { tooManyAttempts } from './too-many-attempts';
@@ -16,6 +17,7 @@ import { tooManyAttempts } from './too-many-attempts';
 const SetupCommand = SetupFields.extend({ password: plainText().min(1, 'Required') });
 
 export function setupRoutes(db: Database, { limits, now, methods }: SessionConfig) {
+    const requestOf = requestContext(now);
     return new Hono<AppEnv>()
         .get('/', async c => c.json({ open: await isSetupOpen(db) }))
         .post('/', passwordSignIn(methods), async c => {
@@ -24,7 +26,7 @@ export function setupRoutes(db: Database, { limits, now, methods }: SessionConfi
                 return toHttpError(c, parsed.error);
             }
 
-            const request = { client: c.get('client'), now: now() };
+            const request = requestOf(c);
             const attempt = await takeAddressAttempt(db, request.client.address, request.now);
             await recordWaits(db, null, attempt.starts, request);
             if (!attempt.allowed) {

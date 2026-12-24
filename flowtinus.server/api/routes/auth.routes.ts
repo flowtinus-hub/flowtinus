@@ -7,8 +7,9 @@ import type { Database } from '#shared/database/database';
 import { toHttpError } from '#shared/use-cases/to-http-result';
 import { plainText, validate } from '#shared/use-cases/validate';
 import type { AppEnv } from '../app-env';
-import { noneOnLocalServer } from '../middlewares/local-server';
+import { noIdentityOnLocalServer } from '../middlewares/local-server';
 import { passwordSignIn } from '../middlewares/password-sign-in';
+import { requestContext } from '../middlewares/request-client';
 import { dropSessionCookie, readSessionCookie, writeSessionCookie } from '../middlewares/session-auth';
 import { jsonBody } from './request-input';
 import { emergencyRoutes } from './emergency.routes';
@@ -26,8 +27,9 @@ const Credentials = z.object({
 
 export function authRoutes(db: Database, { local, editorUrl, adapters, ...sessions }: AuthRoutesOptions) {
     const { limits, now, methods } = sessions;
+    const requestOf = requestContext(now);
     return new Hono<AppEnv>()
-        .use('*', noneOnLocalServer(local, 'sign-in'))
+        .use('*', noIdentityOnLocalServer(local, 'sign-in'))
         .route('/setup', setupRoutes(db, sessions))
         .route('/', linksRoutes(db, sessions))
         .route('/emergency', emergencyRoutes(db, { ...sessions, adapters }))
@@ -40,7 +42,7 @@ export function authRoutes(db: Database, { local, editorUrl, adapters, ...sessio
             }
 
             await dropExpiredSessions(db, limits, now());
-            const request = { client: c.get('client'), now: now() };
+            const request = requestOf(c);
             const attempt = await signInWithPassword(db, parsed.value, readSessionCookie(c), request);
             if (!attempt.allowed) {
                 return tooManyAttempts(c, attempt.waitSeconds);
@@ -55,7 +57,7 @@ export function authRoutes(db: Database, { local, editorUrl, adapters, ...sessio
         .post('/sign-out', async c => {
             const value = readSessionCookie(c);
             if (value) {
-                await signOut(db, value, { client: c.get('client'), now: now() });
+                await signOut(db, value, requestOf(c));
             }
             dropSessionCookie(c);
             return c.json({ ok: true });

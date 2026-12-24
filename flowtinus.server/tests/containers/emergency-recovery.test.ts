@@ -7,6 +7,7 @@ import { setPassword } from '#features/authentication/password';
 import { openDatabase, type Database } from '#shared/database/database';
 import { createApp } from '../../api/app';
 import { Browser } from '../helpers/browser';
+import { freePort, upOrExited } from '../helpers/server-process';
 import { insertUser } from '../helpers/workspaces';
 
 setDefaultTimeout(90_000);
@@ -62,21 +63,12 @@ describe.skipIf(!container)('the emergency recovery, on Postgres', () => {
     };
     /** what a server logs from its start until `work` is done */
     const logOf = async (work: (url: string) => Promise<void> = async () => {}, env?: Record<string, string>) => {
-        const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-        const port = probe.port!;
-        await probe.stop(true);
+        const port = await freePort();
         const api = start('api/server.ts', { ...env, API_PORT: String(port) });
         const output = Promise.all([new Response(api.stdout).text(), new Response(api.stderr).text()]);
         try {
             const url = `http://localhost:${port}`;
-            const up = () =>
-                fetch(`${url}/health`).then(
-                    r => r.ok,
-                    () => false,
-                );
-            while (api.exitCode === null && !(await up())) {
-                await Bun.sleep(100);
-            }
+            await upOrExited(api, url);
             expect(api.exitCode).toBeNull();
             await work(url);
         } finally {

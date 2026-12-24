@@ -1,5 +1,4 @@
-import { Hono, type Context } from 'hono';
-import { z } from 'zod';
+import { Hono } from 'hono';
 import { becomeServerAdminInEmergency, emergencyUser, readEmergencyLink, recoverInEmergency, takeEmergencyLink } from '#features/authentication/emergency-recovery';
 import { endEmergencySession } from '#features/authentication/emergency-session';
 import type { OidcAdapter } from '#features/authentication/oidc';
@@ -7,22 +6,21 @@ import { newPassword } from '#features/authentication/password';
 import type { SessionConfig } from '#shared/config/session-limits';
 import type { Database } from '#shared/database/database';
 import { toHttpError, toHttpResult } from '#shared/use-cases/to-http-result';
-import { plainText, validate } from '#shared/use-cases/validate';
+import { validate } from '#shared/use-cases/validate';
 import type { AppEnv } from '../app-env';
 import { emergencyOver, emergencySession } from '../middlewares/emergency-session';
 import { passwordSignIn } from '../middlewares/password-sign-in';
+import { requestContext } from '../middlewares/request-client';
 import { dropSessionCookie, readSessionCookie, writeEmergencyCookie } from '../middlewares/session-auth';
 import { LinkToken } from './links.routes';
-import { jsonBody } from './request-input';
+import { jsonBody, Password } from './request-input';
 import { startWithProvider } from './start-with-provider';
 
 export type EmergencyRoutesOptions = SessionConfig & { adapters: Map<string, OidcAdapter> };
 
-const Password = z.object({ password: plainText().min(1, 'Required') });
-
 /** all an emergency session reaches */
 export function emergencyRoutes(db: Database, { now, methods, adapters }: EmergencyRoutesOptions) {
-    const requestOf = (c: Context<AppEnv>) => ({ client: c.get('client'), now: now() });
+    const requestOf = requestContext(now);
     const session = new Hono<AppEnv>()
         .use('*', emergencySession(db, now))
         .get('/', async c => {

@@ -5,11 +5,11 @@ import { GenericContainer, Wait } from 'testcontainers';
 import { endSessionsOfRemovedMethods } from '#features/authentication/session';
 import { makeSetupCode } from '#features/authentication/setup';
 import { SESSION_LIMITS } from '#shared/config/session-limits';
-import { PASSWORD_ONLY, type OidcProvider } from '#shared/config/sign-in-methods';
+import { PASSWORD_ONLY } from '#shared/config/sign-in-methods';
 import { openDatabase, type Database } from '#shared/database/database';
 import { createApp } from '../../api/app';
 import { Browser } from '../helpers/browser';
-import { CLIENT, fakeOidc, type FakeOidc } from '../helpers/fake-oidc';
+import { fakeOidc, providerAt, type FakeOidc } from '../helpers/fake-oidc';
 
 setDefaultTimeout(180_000);
 
@@ -33,17 +33,6 @@ const [keycloak, postgres] = await Promise.all([
 
 afterAll(() => Promise.all([keycloak?.stop(), postgres?.stop()]));
 
-const provider = (issuer: string, more: Partial<OidcProvider> = {}): OidcProvider => ({
-    id: 'keycloak',
-    name: 'Keycloak',
-    issuer,
-    ...CLIENT,
-    trustEmailWhenUnverifiedClaimMissing: false,
-    linkByEmail: false,
-    provision: false,
-    ...more,
-});
-
 describe.skipIf(!keycloak)('signing in through a real Keycloak, with the realm of development', () => {
     let db: Database;
     let app: ReturnType<typeof createApp>;
@@ -51,7 +40,7 @@ describe.skipIf(!keycloak)('signing in through a real Keycloak, with the realm o
     beforeAll(async () => {
         db = await openDatabase('memory://');
         const issuer = `http://localhost:${keycloak!.getMappedPort(8080)}/realms/flowtinus`;
-        const signIn = { password: false, providers: [provider(issuer, { clientSecret: 'flowtinus-dev-client' })] };
+        const signIn = { password: false, providers: [providerAt(issuer, 'keycloak', { clientSecret: 'flowtinus-dev-client' })] };
         app = createApp(db, 'DEV', undefined, undefined, { editorUrl: EDITOR, signIn });
     });
     afterAll(() => db?.close());
@@ -120,7 +109,7 @@ describe.skipIf(!postgres)('identities at once, on Postgres', () => {
         [db, fake] = await Promise.all([openDatabase(postgres!.getConnectionUri()), fakeOidc()]);
         app = createApp(db, 'DEV', undefined, undefined, {
             editorUrl: EDITOR,
-            signIn: { password: true, providers: [provider(fake.issuer)] },
+            signIn: { password: true, providers: [providerAt(fake.issuer, 'keycloak')] },
         });
     });
     afterAll(() => Promise.all([db?.close(), fake?.stop()]));
