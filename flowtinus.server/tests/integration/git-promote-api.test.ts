@@ -394,11 +394,12 @@ describe('promoting along an edge that leaves this server: a branch at a first-p
         expect((await promote(next)).status).toBe(200);
     });
 
-    test('a broken lineage and a target ahead at once: both ways out offered, cleared in either order, the edge free once both are', async () => {
-        for (const order of [
-            ['repair', 'backport'],
-            ['backport', 'repair'],
-        ] as const) {
+    test.each([
+        ['repair', 'backport'],
+        ['backport', 'repair'],
+    ] as const)(
+        'a broken lineage and a target ahead at once: both ways out offered, the edge free once both are cleared (%s, then %s)',
+        async (first, second) => {
             const { call, branchAt, addFile, squashInto, mergeInto, poll, promote, preflight } = await newWorkspace();
             branchAt('qa', 'dev');
             const sha = addFile('dev', 'a.txt');
@@ -426,18 +427,18 @@ describe('promoting along an edge that leaves this server: a branch at a first-p
                     mergeInto('dev', backport.body.promotion.branch);
                 },
             };
-            await clear[order[0]]();
+            await clear[first]();
             await poll();
-            expect(await kinds()).toEqual([order[0] === 'repair' ? 'ahead' : 'broken']);
+            expect(await kinds()).toEqual([first === 'repair' ? 'ahead' : 'broken']);
             expect((await promote(addFile('dev', 'still.txt'))).status).toBe(409);
 
-            await clear[order[1]]();
+            await clear[second]();
             await poll();
             expect(await kinds()).toEqual([]);
             expect(await edge()).toMatchObject({ ahead: false, broken: [] });
             expect((await promote(addFile('dev', 'free.txt'))).status).toBe(200);
-        }
-    });
+        },
+    );
 
     test('an edge taken out of the topology keeps its rows, shown as such and no longer polled; turning git off keeps the table', async () => {
         const { call, repo, branchAt, addFile, deleteBranch, poll, promotions, promote } = await newWorkspace();
