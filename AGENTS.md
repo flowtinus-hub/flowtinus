@@ -18,6 +18,14 @@ The five default triage labels: `needs-triage`, `needs-info`, `ready-for-agent`,
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+### Transactions and locks
+
+Before writing or changing a `db.transaction` or a row lock in `flowtinus.server`, read `docs/agents/transactions.md`: what it says fails only under concurrency, where most tests do not look.
+
+## Running the app
+
+`bun run dev:isolated` starts the api, the supervisor and the editor over a throwaway database on free ports, and prints their addresses and the users to sign in with after `READY`. Use it for every check in the running app, in the background, and stop it at the end: `bun run dev` and its ports are the maintainer's. Settings go as arguments: `bun run dev:isolated PASSWORD_SIGN_IN=false OIDC_PROVIDERS='[...]'`.
+
 ## Branches
 
 `main` takes changes only through a pull request (a GitHub ruleset: no direct push, force push or deletion). Work on a branch and open a PR to `main`.

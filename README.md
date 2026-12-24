@@ -30,6 +30,9 @@ Open http://localhost:5180. On start the server applies the migrations and, with
 
 Starting again changes none of them: a password you changed stays changed.
 
+`bun run dev:isolated` starts all three over a throwaway database on free ports, beside this one, and removes it when it
+stops. It reads no `.env`: a setting goes as an argument (`bun run dev:isolated PASSWORD_SIGN_IN=false ...`).
+
 If your `.env` is from before `SEED_DEV`, add `SEED_DEV=true` to `flowtinus.server/.env`, and to the root `.env` if you
 run the server in Docker; a supervisor already in Kubernetes takes
 `kubectl set env deployment/supervisor-pink SEED_DEV=true`. Your database goes on as it is, its secrets included.
