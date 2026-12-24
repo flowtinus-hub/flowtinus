@@ -7,6 +7,7 @@ import { Keyring } from '#shared/crypto/keyring';
 import { openDatabase, type Database } from '#shared/database/database';
 import { createApp } from '../../api/app';
 import { createBranch, git } from '../helpers/git-repos';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, BIA, insertWorkspace, wsPath } from '../helpers/workspaces';
 
 setDefaultTimeout(30_000);
@@ -20,7 +21,7 @@ describe("user handles, and each user's current branch", () => {
     const request = async (method: string, path: string, user: string, body?: unknown) => {
         const response = await app.request(path, {
             method,
-            headers: { 'x-user-id': user, 'content-type': 'application/json' },
+            headers: { ...(await signedIn(db, user)), 'content-type': 'application/json' },
             body: body === undefined ? undefined : JSON.stringify(body),
         });
         return { status: response.status, body: (await response.json()) as any };

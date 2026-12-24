@@ -5,8 +5,7 @@ import { answer, defineTool } from './tool';
 export const createWorkspace = defineTool({
     name: 'create_workspace',
     scope: 'workspaces:write',
-    description:
-        'Creates a workspace; its creator becomes its admin. Only an admin of the environment may, and only when the user asked for a new one.',
+    description: 'Creates a workspace; its creator becomes its admin. Only a server admin may, and only when the user asked for a new one.',
     input: {
         handle: z
             .string()

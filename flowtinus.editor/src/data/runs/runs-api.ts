@@ -1,4 +1,4 @@
-import { api, apiHeaders, type ApiResult } from '@/lib/api';
+import { api, openStream, type ApiResult } from '@/lib/api';
 import { parseEvents } from '@/data/flows/run-events';
 import type { RunFilter, RunPeriod, RunStatus, RunSummary, RunTrigger } from './run-history';
 
@@ -136,11 +136,11 @@ export async function followRunChanges(
     let heard = Date.now();
     const watchdog = setInterval(() => Date.now() - heard > silentMs && stop(), Math.min(5000, silentMs / 2));
     try {
-        const response = await fetch('/api/runs/events', { headers: { ...apiHeaders(), accept: 'text/event-stream' }, signal: own.signal });
-        if (!response.ok || !response.body) {
+        const stream = await openStream('/runs/events', own.signal);
+        if (!stream) {
             return;
         }
-        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
         let buffer = '';
         for (;;) {
             const { value, done } = await reader.read();

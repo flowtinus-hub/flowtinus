@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { MAX_PINNED_BYTES, type RunRecord } from '@flowtinus/core';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, BIA, insertWorkspace, wsPath } from '../helpers/workspaces';
 import { Keyring } from '#shared/crypto/keyring';
 import { openDatabase, type Database } from '#shared/database/database';
@@ -24,7 +25,7 @@ describe('pins api', () => {
     const call = async (method: string, path: string, body?: unknown, user = ANA) => {
         const response = await app.request(wsPath(workspaceId, path), {
             method,
-            headers: { 'x-user-id': user, 'content-type': 'application/json' },
+            headers: { ...(await signedIn(db, user, 'http://localhost:5180')), 'content-type': 'application/json' },
             body: body === undefined ? undefined : JSON.stringify(body),
         });
         return { status: response.status, body: (await response.json()) as Record<string, any> };

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
+import { signedIn } from '../helpers/signed-in';
 import { BIA, insertUser, insertWorkspace, wsPath } from '../helpers/workspaces';
 import { openDatabase, type Database } from '#shared/database/database';
 import { createApp } from '../../api/app';
@@ -9,7 +10,7 @@ describe('re-run a failed run', () => {
     let db: Database;
     let app: ReturnType<typeof createApp>;
     const workspaceId = crypto.randomUUID();
-    const headers = { 'x-user-id': BIA, 'content-type': 'application/json' };
+    let headers: Record<string, string>;
     const call = async (method: string, path: string) => {
         const response = await app.request(wsPath(workspaceId, path), { method, headers });
         return { status: response.status, body: (await response.json()) as Record<string, unknown> };
@@ -30,6 +31,7 @@ describe('re-run a failed run', () => {
     beforeAll(async () => {
         db = await openDatabase('memory://');
         await insertWorkspace(db, workspaceId, 'acme');
+        headers = { ...(await signedIn(db, BIA)), 'content-type': 'application/json' };
         await db.query(`INSERT INTO supervisors (id, tags, workers, host) VALUES ('sup-rerun', '{default}', 1, 'test')`);
         app = createApp(db, 'DEV');
         const projectId = (await (
@@ -86,7 +88,7 @@ describe('re-run a failed run', () => {
         // asked by a user who is not a member of its workspace: not found
         const other = await app.request(`/runs/${await run('failed')}/rerun`, {
             method: 'POST',
-            headers: { ...headers, 'x-user-id': await insertUser(db) },
+            headers: { ...headers, ...(await signedIn(db, await insertUser(db))) },
         });
         expect(other.status).toBe(404);
         const gone = await call('POST', `/runs/${await run('failed', 'default', crypto.randomUUID())}/rerun`);

@@ -1,4 +1,5 @@
 import { HANDLE } from '@flowtinus/core';
+import type { UserStatus } from '@/data/users/user';
 import { isProjectColor, isProjectIcon, type ProjectColorName, type ProjectIconName } from '@/data/projects/project-appearance';
 
 /*
@@ -31,10 +32,26 @@ export type WorkspaceSummary = { projects: number; connections: number; secrets:
 /** a workspace of the user, as /me lists them */
 export type Membership = { workspaceId: string; handle: string; name: string; role: WorkspaceRole };
 
-/** who is using the editor: an admin of the environment creates workspaces */
-export type Me = { id: string; name: string; email: string; handle: string; isAdmin: boolean; workspaces: Membership[] };
+/** who is using the editor: a server admin creates workspaces */
+export type Me = {
+    id: string;
+    name: string;
+    email: string;
+    handle: string;
+    isAdmin: boolean;
+    photoVersion: string | null;
+    workspaces: Membership[];
+};
 
-export type Member = { userId: string; name: string; email: string; role: WorkspaceRole; createdAt: Date };
+export type Member = {
+    userId: string;
+    name: string;
+    email: string;
+    role: WorkspaceRole;
+    status: UserStatus;
+    createdAt: Date;
+    photoVersion: string | null;
+};
 
 export const ROLE_LABEL: Record<WorkspaceRole, string> = { viewer: 'Viewer', editor: 'Editor', admin: 'Admin' };
 

@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, BIA, insertMember, insertUser, insertWorkspace, wsPath } from '../helpers/workspaces';
 import { createApp } from '../../api/app';
 import { Hono } from 'hono';
 import { openDatabase, type Database } from '#shared/database/database';
 import { API_SCOPES, findApiToken, insertApiToken, newApiToken, requireScope, TOUCH_EVERY_MS } from '#features/api-tokens/api-tokens';
-import { DEV_PAT, DEV_USER, seedDev } from '#shared/database/seed-dev';
+import { DEV_PAT, SEEDED_ADMIN, seedDev } from '#shared/database/seed-dev';
 import { toHttpResult } from '#shared/use-cases/to-http-result';
 import { success } from '#shared/use-cases/use-case-result';
 import { bearerAuth } from '../../api/middlewares/bearer-auth';
@@ -104,10 +105,10 @@ describe('personal access tokens', () => {
 
     test('the dev seed: its token with every scope; SEED_DEV_PAT replaces it', async () => {
         await seedDev(db);
-        expect(await findApiToken(db, DEV_PAT)).toMatchObject({ userId: DEV_USER.id, scopes: [...API_SCOPES] });
+        expect(await findApiToken(db, DEV_PAT)).toMatchObject({ userId: SEEDED_ADMIN.id, scopes: [...API_SCOPES] });
         await seedDev(db, 'ftn_dev_other');
         expect(await findApiToken(db, DEV_PAT)).toBeNull();
-        expect(await findApiToken(db, 'ftn_dev_other')).toMatchObject({ userId: DEV_USER.id });
+        expect(await findApiToken(db, 'ftn_dev_other')).toMatchObject({ userId: SEEDED_ADMIN.id });
     });
 });
 
@@ -121,7 +122,7 @@ describe('the Access tokens page: /tokens', () => {
     const call = async (user: string, method: string, path: string, body?: unknown) => {
         const response = await app.request(wsPath(workspaceId, path), {
             method,
-            headers: { 'x-user-id': user, 'content-type': 'application/json' },
+            headers: { ...(await signedIn(db, user)), 'content-type': 'application/json' },
             body: body === undefined ? undefined : JSON.stringify(body),
         });
         return { status: response.status, body: (await response.json()) as Record<string, unknown> & { error?: { code: string } } };

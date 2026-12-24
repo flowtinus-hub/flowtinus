@@ -34,8 +34,8 @@ import { BranchPicker } from '@/layout/branch-picker';
 import { LocalHeadMark } from '@/layout/local-head';
 import { setUnsavedWork } from '@/data/git/unsaved-work';
 import { CreateBranchDialog } from '@/layout/create-branch-dialog';
-import { cancelRun, getLastRun, getRun, startRun, type RunUsage } from '@/data/flows/flows-api';
-import { followRun } from '@/data/flows/run-events';
+import { cancelRun, getLastRun, startRun, type RunUsage } from '@/data/flows/flows-api';
+import { followRunToEnd } from '@/data/runs/follow-run';
 import { knownVariablesAfter, writingComponents, type KnownVariables } from '@flowtinus/core';
 import { inputSamplesAfter, readInputSamples, readKnownVariables, rememberInputSamples, rememberKnownVariables, type InputSamples } from '@/editor/expression-variables';
 import type { ApiResult } from '@/lib/api';
@@ -303,7 +303,7 @@ export function FlowEditorPage() {
         }
 
         setRunId(started.value.id);
-        // the run so far as it goes (SSE), each component as it ends; if the stream fails, asked every half second
+        // the run so far as it goes (SSE), each component as it ends
         const ended = (final: RunRecord, used: RunUsage | null) => {
             setRecord(final);
             // a full test run is what Run from here starts from (the server keeps it beside the Run from here)
@@ -325,32 +325,15 @@ export function FlowEditorPage() {
         setUsage(null);
         // a new run's iterations are not the last one's: each Loop shows its first again
         setIterations(new Map());
-        const followed = await followRun(started.value.id, setRecord);
-        if (followed) {
-            return ended(followed.record, followed.usage);
+        const end = await followRunToEnd(started.value.id, setRecord);
+        if ('error' in end) {
+            return fail(end.error.message);
         }
-
-        for (;;) {
-            const run = await getRun(started.value.id);
-            if (!run.ok) {
-                return fail(run.error.message);
-            }
-
-            if (run.value.status !== 'queued' && run.value.status !== 'running') {
-                if (run.value.record && run.value.record.status !== 'running') {
-                    return ended(run.value.record, run.value.usage);
-                }
-
-                setRunning(null);
-                return { ok: true, value: null };
-            }
-
-            if (run.value.record) {
-                setRecord(run.value.record);
-            }
-
-            await new Promise(resolve => setTimeout(resolve, 500));
+        if (end.record) {
+            return ended(end.record, end.usage);
         }
+        setRunning(null);
+        return { ok: true, value: null };
     };
     // Run for real lists what is going to write outside the flow and asks first (a test run writes nothing)
     const run = async (kind: 'test' | 'real') => {

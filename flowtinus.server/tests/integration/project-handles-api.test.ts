@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, insertWorkspace, workspaceHandleOf, wsPath } from '../helpers/workspaces';
 import { openDatabase, type Database } from '#shared/database/database';
 import { createApp } from '../../api/app';
@@ -13,7 +14,7 @@ describe('project handles', () => {
     const call = async (method: string, path: string, body?: unknown, workspace = workspaceId) => {
         const response = await app.request(wsPath(workspace, path), {
             method,
-            headers: { 'x-user-id': ANA, 'content-type': 'application/json' },
+            headers: { ...(await signedIn(db, ANA)), 'content-type': 'application/json' },
             body: body === undefined ? undefined : JSON.stringify(body),
         });
         return { status: response.status, body: (await response.json()) as Record<string, any> };

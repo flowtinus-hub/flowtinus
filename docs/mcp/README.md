@@ -2,7 +2,7 @@
 
 Flowtinus runs no model. It gives **your own agent** (Copilot, Claude, Cursor, Codex…) tools to read, write, validate
 and test flows the way the editor does, through a remote MCP server at `/mcp` on the API (`http://localhost:5190/mcp`
-in development). The plan and its decisions: [plan.md](plan.md).
+in development, `<EDITOR_URL>/api/mcp` behind the proxy). The plan and its decisions: [plan.md](plan.md).
 
 What an agent can do: read the catalog of components, list projects, folders, flows, scripts and the names of
 connections, variables and secrets; create a workspace's variables or change their values; test a connection (and see which server it reaches); read a flow's draft as YAML;
@@ -32,15 +32,17 @@ outside the token's scopes answers `forbidden`, naming the scope.
 | `runs:read`        | `get_run`, `get_run_output`, `list_runs`                                                                                                                                           |
 | `resources:read`   | `list_connections` (id, name, type, the server its last test reached), `test_connection`, `list_variables`, `list_secret_names`                                                    |
 | `resources:write`  | `set_variable` (a workspace's variables: create or change the value; never a secret)                                                                                               |
-| `workspaces:write` | `create_workspace` (only for an admin of the environment)                                                                                                                          |
+| `workspaces:write` | `create_workspace` (only for a server admin)                                                                                                                                       |
 
-**In development** the seed (`ENVIRONMENT=DEV`) adds a token for the dev user with every scope:
+**In development** the seed (`ENVIRONMENT=DEV` with `SEED_DEV=true`) adds a token for the dev user with every scope:
 `ftn_dev_local_only_change_with_SEED_DEV_PAT` (`DEV_PAT` in `flowtinus.server/shared/database/seed-dev.ts`). Set
-`SEED_DEV_PAT` in `flowtinus.server/.env` to use your own value.
+`SEED_DEV_PAT` in `flowtinus.server/.env` to use your own value: a new one replaces
+the token at the next start, and a token you revoked stays revoked until you change it.
 
 **Access tokens page** (the editor's sidebar, `/tokens`; the API's `GET /tokens`, `POST /tokens`,
 `POST /tokens/:id/revoke`): each user makes, sees and revokes **their own** tokens (a token is its user's, not a
-workspace's; another user's is not found). A new token gets a name, its scopes (each one says what it allows), how long
+workspace's; another user's is not found). When a server admin deactivates the user, their tokens are refused at once and
+never come back. A new token gets a name, its scopes (each one says what it allows), how long
 it lasts (none, 30 or 90 days, a year) and, with `runs:execute`, what it may run for real: any flow (each run with the
 user's approval) or only some folders (with their subfolders) and flows, picked in the tree of a project of any of the
 user's workspaces (its **run scope**, `api_tokens.run_scope`, migration 24; see below). Its value is shown once, when it
@@ -131,7 +133,7 @@ claude mcp add --transport http flowtinus http://localhost:5190/mcp --header "Au
 | `test_connection(connectionId)`                                                                                       | the editor's Test connection of a saved profile: `ok`, the message and time, the server it reached (engine and version, kept with the connection) and the `warning`; or `ok: false` and why                                                                                                                                                                                                                                                                                                           |
 | `set_variable(workspace, name, value)`                                                                                | creates a variable of the workspace or gives it a new value (a name is unique ignoring case; an existing one keeps its name): what flows read as `$VARIABLES['name']`, e.g. a connection's name for `connectionName`; never a secret                                                                                                                                                                                                                                                                  |
 | `get_script(projectId, path)`, `save_script(projectId, path, content, expectedRevision?)`                             | a script's code with its import path and revision; create (no revision) or replace it (the revision guards a person's edit), syntax checked first                                                                                                                                                                                                                                                                                                                                                     |
-| `create_workspace(handle, name)`, `create_project(workspace, name)`, `create_folder`                                  | a workspace (an admin of the environment); a project; a folder (in another with `parentFolderId`)                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `create_workspace(handle, name)`, `create_project(workspace, name)`, `create_folder`                                  | a workspace (a server admin); a project; a folder (in another with `parentFolderId`)                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `create_flow(projectId, name, folderId?, yaml?)`                                                                      | a flow and, with `yaml`, its first draft (validated first: nothing is created when it is not valid)                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `save_draft(flowId, yaml, expectedRevision)`                                                                          | validated first; a different revision is a `conflict` with the `currentRevision` (an agent never overwrites a person's edit); a `pinned` in the yaml is ignored (pins are the user's, not the draft's)                                                                                                                                                                                                                                                                                                |
 | `rename_flow`, `move_flow`                                                                                            | name; folder (`null`: the root)                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -221,7 +223,8 @@ The check is in the server (`features/api-tokens/run-scope.ts`, `StartRunHandler
   for real is a run of its own: `get_run` with its id as `runId`.
 - An error a component threw again with another's as its `cause` (a TypeScript's `rethrow($input.wait.firstError)`)
   reads `"Report" ← "Insert": message` in the run's `error` (see [06 · The engine](../runtime/06-engine-envelopes.md)).
-- Links: `EDITOR_URL` (DEV: `http://localhost:5180`) makes the answers carry `editorUrl`; without it, `editorPath`.
+- Links: `EDITOR_URL` (in development and on a local server: `http://localhost:5180`) makes the answers carry
+  `editorUrl`.
 - After pulling a change to the components, rebuild what runs them (`docker compose --profile server up -d --build`):
   the catalog an agent reads is the API's, and the test runs are the supervisors'.
 - No rate limiting in v1 (local or trusted use). Put the API behind a proxy that limits `/mcp` before exposing it.

@@ -1,6 +1,6 @@
 import type { Database } from '#shared/database/database';
 
-/** the users the api tests call as (X-User-Id): members (admins) of every workspace insertWorkspace makes */
+/** members (admins) of every workspace insertWorkspace makes */
 export const ANA = '0a0a0a0a-0000-4000-8000-00000000a0a0';
 export const BIA = '0b0b0b0b-0000-4000-8000-00000000b0b0';
 

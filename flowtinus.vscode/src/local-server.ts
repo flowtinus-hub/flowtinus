@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import * as vscode from 'vscode';
 import { EXTENSION_CONTRACT_VERSION, LOCAL_ENVIRONMENT, repoEntry } from '@flowtinus/core';
-import { ADMIN, refused, type Answer } from './api';
+import { refused, type Answer } from './api';
 import type { RepoTree } from './tree';
 
 const HEALTH_MS = 3_000;
@@ -13,7 +13,7 @@ export async function callLocalServer(method: string, path: string, body?: unkno
     try {
         const response = await fetch(`${localServerUrl()}${path}`, {
             method,
-            headers: { 'x-user-id': ADMIN.id, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+            headers: body === undefined ? undefined : { 'content-type': 'application/json' },
             body: body === undefined ? undefined : JSON.stringify(body),
             signal: timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs),
         });

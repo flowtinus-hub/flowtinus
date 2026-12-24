@@ -3,8 +3,20 @@ import type { Keyring } from '#shared/crypto/keyring';
 import type { Database } from '#shared/database/database';
 import type { Logger } from '#shared/logging/logger';
 import type { AppEnv } from './app-env';
-import { accessLog } from './middlewares/access-log';
-import { requestContext } from './middlewares/request-context';
+import { accessLog, loggedPath } from './middlewares/access-log';
+import { localCallersOnly } from './middlewares/local-server';
+import { ownOriginOnWrites } from './middlewares/own-origin';
+import { requestClient } from './middlewares/request-client';
+import { sessionAuth } from './middlewares/session-auth';
+import { recentAuthentication } from './middlewares/recent-authentication';
+import { adminRoutes } from './routes/admin.routes';
+import { authRoutes } from './routes/auth.routes';
+import { profileRoutes } from './routes/profile.routes';
+import { sessionRoutes } from './routes/session.routes';
+import { oidcAdapters } from '#features/authentication/oidc';
+import { SESSION_LIMITS, type SessionConfig, type SessionLimits } from '#shared/config/session-limits';
+import { PASSWORD_ONLY, type SignInMethods } from '#shared/config/sign-in-methods';
+import { proxyList } from '#shared/config/trusted-proxies';
 import { flowsRoutes, runsRoutes, schedulesRoutes, webhooksRoutes } from './routes/flows.routes';
 import { callWebhook } from '#features/webhooks/call-webhook';
 import { foldersRoutes } from './routes/folders.routes';
@@ -13,6 +25,8 @@ import { projectsRoutes } from './routes/projects.routes';
 import { ListSupervisorsHandler } from '#features/supervisors/list-supervisors/list-supervisors-handler';
 import { toHttpError, toHttpResult } from '#shared/use-cases/to-http-result';
 import { streamSSE } from 'hono/streaming';
+import { membershipsOf } from '#features/workspaces/memberships';
+import { sameMemberships, STREAM_CHECK_MS, untilAccessEnds } from './stream-access';
 import { mcpRoute, type McpRouteOptions } from './routes/mcp.routes';
 import { workspaceContext } from './middlewares/workspace-context';
 import { workspaceRoutes } from './routes/workspaces.routes';
@@ -22,21 +36,42 @@ import { gitOptions, isGitOn, type GitOptions } from '#features/git/git-config';
 import { hookWorkspace } from '#features/git/git-hook';
 import { GitPoller } from '#features/git/git-poller';
 import { DiskPoller } from '#features/git/disk-poller';
-import { localClone, refuseOnLocalServer } from '#features/git/local-server';
+import { isLocalServer, localClone, refuseOnLocalServer } from '#features/git/local-server';
 import { UseCaseFailure } from '#shared/use-cases/use-case-failure';
 import { jsonBody } from './routes/request-input';
 import { CreateWorkspaceHandler, GetMeHandler, ListWorkspacesHandler } from '#features/workspaces/workspaces-handlers';
 
 export const WORKERS_CHECK_MS = 2000;
 
-export type AppOptions = McpRouteOptions & { git?: Partial<GitOptions> };
+export type AppOptions = McpRouteOptions & {
+    git?: Partial<GitOptions>;
+    session?: SessionLimits;
+    signIn?: SignInMethods;
+    trustedProxies?: readonly string[];
+    now?: () => Date;
+    streamCheckMs?: number;
+};
 
 export function createApp(db: Database, environment: string, keyring?: Keyring, logger?: Logger, options: AppOptions = {}) {
-    const { git, ...mcp } = options;
+    const {
+        git,
+        session = SESSION_LIMITS,
+        signIn = PASSWORD_ONLY,
+        trustedProxies = [],
+        now = () => new Date(),
+        streamCheckMs = STREAM_CHECK_MS,
+        ...mcp
+    } = options;
     const app = new Hono<AppEnv>();
     if (logger) {
         app.use('*', accessLog(logger));
     }
+
+    const gitConfig = gitOptions(environment, git);
+    if (isLocalServer(gitConfig)) {
+        app.use('*', localCallersOnly());
+    }
+    app.use('*', requestClient(proxyList(trustedProxies)));
 
     // a webhook's address, called by other systems: outside the editor's api (no user), its token says who may call
     app.all('/wh/:id', async c => {
@@ -51,7 +86,6 @@ export function createApp(db: Database, environment: string, keyring?: Keyring, 
     });
 
     // the MCP (Streamable HTTP, stateless) for agents: outside the editor's api too, a personal access token says who calls
-    const gitConfig = gitOptions(environment, git);
     const gitPoller = new GitPoller(db, gitConfig, keyring, logger);
     const diskPoller = gitConfig.localRepo ? new DiskPoller(db, gitConfig, gitConfig.localRepo, keyring, logger) : null;
 
@@ -74,38 +108,54 @@ export function createApp(db: Database, environment: string, keyring?: Keyring, 
     });
     app.all('/mcp', ...mcpRoute(db, keyring, mcp, gitConfig));
 
-    app.use('*', requestContext(db, keyring, gitConfig));
+    const local = isLocalServer(gitConfig);
+    if (!local) {
+        app.use('*', ownOriginOnWrites(mcp.editorUrl));
+    }
+    const sessions: SessionConfig = { limits: session, now, methods: signIn };
+    const adapters = oidcAdapters(signIn.providers, mcp.editorUrl, logger);
+    app.route('/auth', authRoutes(db, { ...sessions, local, editorUrl: mcp.editorUrl, adapters }));
+    app.use('*', sessionAuth({ db, keyring, git: gitConfig }, sessions));
+    const recent = recentAuthentication(now, local);
+    app.route('/auth', sessionRoutes({ ...sessions, recent, adapters }));
     app.get('/me', async c => toHttpResult(c, await new GetMeHandler().handle({}, c.get('useCase'))));
     app.get('/workspaces', async c => toHttpResult(c, await new ListWorkspacesHandler().handle(c.req.query(), c.get('useCase'))));
     app.post('/workspaces', async c =>
         toHttpResult(c, await new CreateWorkspaceHandler().handle(await jsonBody(c), c.get('useCase')), 201),
     );
-    app.route('/runs', runsRoutes());
-    app.route('/tokens', tokensRoutes());
+    app.route('/runs', runsRoutes(streamCheckMs));
+    app.route('/tokens', tokensRoutes(recent));
+    app.route('/profile', profileRoutes(local));
+    app.route('/admin', adminRoutes({ local, now, recent, providers: signIn.providers }));
     app.get('/workers', async c => toHttpResult(c, await new ListSupervisorsHandler(environment).handle({}, c.get('useCase'))));
     // the same, live (SSE): "workers" with all of it when it opens and whenever it changes (looked at every WORKERS_CHECK_MS;
     // the supervisors' heartbeats change it every few seconds, so it also says the stream is alive)
-    app.get('/workers/events', c =>
-        streamSSE(c, async stream => {
+    app.get('/workers/events', async c => {
+        const memberships = await membershipsOf(db, c.get('useCase').userId);
+        return streamSSE(c, async stream => {
             let open = true;
             stream.onAbort(() => {
                 open = false;
             });
-            let last = '';
-            while (open) {
-                const result = await new ListSupervisorsHandler(environment).handle({}, c.get('useCase'));
-                const data = result.ok ? JSON.stringify(result.value) : '';
-                if (open && data && data !== last) {
-                    last = data;
-                    await stream.writeSSE({ event: 'workers', data });
-                } else if (open) {
-                    await stream.writeSSE({ event: 'ping', data: '{}' });
-                }
+            const send = async () => {
+                let last = '';
+                while (open) {
+                    const result = await new ListSupervisorsHandler(environment).handle({}, c.get('useCase'));
+                    const data = result.ok ? JSON.stringify(result.value) : '';
+                    if (open && data && data !== last) {
+                        last = data;
+                        await stream.writeSSE({ event: 'workers', data });
+                    } else if (open) {
+                        await stream.writeSSE({ event: 'ping', data: '{}' });
+                    }
 
-                await stream.sleep(WORKERS_CHECK_MS);
-            }
-        }),
-    );
+                    await stream.sleep(WORKERS_CHECK_MS);
+                }
+            };
+            await Promise.race([send(), untilAccessEnds(stream, streamCheckMs, sameMemberships(c, memberships))]);
+            open = false;
+        });
+    });
     const workspace = new Hono<AppEnv>();
     workspace.use('*', workspaceContext());
     workspace.route('/', workspaceRoutes());
@@ -124,7 +174,8 @@ export function createApp(db: Database, environment: string, keyring?: Keyring, 
         }
 
         if (logger) {
-            logger.error(`Unexpected error on ${c.req.method} ${c.req.path}`, { method: c.req.method, path: c.req.path, error });
+            const path = loggedPath(c);
+            logger.error(`Unexpected error on ${c.req.method} ${path}`, { method: c.req.method, path, error });
         } else {
             console.error(error);
         }

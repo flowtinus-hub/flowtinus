@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { signedIn } from '../helpers/signed-in';
 import { ANA, BIA, insertWorkspace, workspaceHandleOf, wsPath } from '../helpers/workspaces';
 import { commitFiles, createBranch, git } from '../helpers/git-repos';
 import { gitOptions } from '#features/git/git-config';
@@ -25,7 +26,7 @@ describe('a commit made with git arrives by polling and the webhook', () => {
         const call = async (method: string, path: string, body?: unknown, user = ANA) => {
             const response = await app.request(wsPath(id, path), {
                 method,
-                headers: { 'x-user-id': user, 'content-type': 'application/json' },
+                headers: { ...(await signedIn(db, user)), 'content-type': 'application/json' },
                 body: body === undefined ? undefined : JSON.stringify(body),
             });
             return { status: response.status, body: (await response.json()) as any };

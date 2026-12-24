@@ -1,5 +1,5 @@
 import type { RunProgress, RunRecord } from '@flowtinus/core';
-import { apiHeaders } from '@/lib/api';
+import { openStream } from '@/lib/api';
 import type { RunUsage } from './flows-api';
 
 /** the "event: x" + "data: {...}" blocks of a server-sent events stream, as they come (`rest`: an unfinished block) */
@@ -21,19 +21,20 @@ export function parseEvents(text: string): { events: { type: string; data: strin
 /**
  * Follows a run as it goes (GET /runs/:id/events, SSE, read with fetch so it carries the api's headers, which an
  * EventSource cannot): each "progress" (the run so far) goes to `onProgress`; resolves at "done" with the record and
- * what its worker used ("usage", just before), or null when the stream fails (then the caller asks GET /runs/:id).
+ * what its worker used ("usage", just before), or null when the stream fails (see followRunToEnd).
  */
 export async function followRun(
     id: string,
     onProgress: (progress: RunProgress) => void,
+    signal?: AbortSignal,
 ): Promise<{ record: RunRecord; usage: RunUsage | null } | null> {
     try {
-        const response = await fetch(`/api/runs/${id}/events`, { headers: { ...apiHeaders(), accept: 'text/event-stream' } });
-        if (!response.ok || !response.body) {
+        const stream = await openStream(`/runs/${id}/events`, signal);
+        if (!stream) {
             return null;
         }
 
-        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
         let buffer = '';
         let usage: RunUsage | null = null;
         for (;;) {

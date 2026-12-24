@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { openDatabase, type Database } from '#shared/database/database';
-import { DEV_USER, DEV_WORKSPACE_ID, seedDev } from '#shared/database/seed-dev';
+import { SEEDED_ADMIN, DEV_WORKSPACE_ID, seedDev } from '#shared/database/seed-dev';
+import { signedIn } from '../helpers/signed-in';
 import { insertMember, insertUser } from '../helpers/workspaces';
 import { createApp } from '../../api/app';
 
@@ -13,12 +14,12 @@ describe('workspaces and their members', () => {
     const call = async (user: string, method: string, path: string, body?: unknown) => {
         const response = await app.request(path, {
             method,
-            headers: { 'x-user-id': user, 'content-type': 'application/json' },
+            headers: { ...(await signedIn(db, user)), 'content-type': 'application/json' },
             body: body === undefined ? undefined : JSON.stringify(body),
         });
         return { status: response.status, body: (await response.json()) as Record<string, any> };
     };
-    const dev = (method: string, path: string, body?: unknown) => call(DEV_USER.id, method, path, body);
+    const dev = (method: string, path: string, body?: unknown) => call(SEEDED_ADMIN.id, method, path, body);
 
     beforeAll(async () => {
         db = await openDatabase('memory://');
@@ -29,11 +30,10 @@ describe('workspaces and their members', () => {
 
     test('/me: the user and their workspaces, with their role', async () => {
         const me = await dev('GET', '/me');
-        expect(me.body).toMatchObject({ id: DEV_USER.id, isAdmin: true, workspaces: [{ handle: 'dev', name: 'Dev', role: 'admin' }] });
-        expect((await call(crypto.randomUUID(), 'GET', '/me')).status).toBe(404);
+        expect(me.body).toMatchObject({ id: SEEDED_ADMIN.id, isAdmin: true, workspaces: [{ handle: 'dev', name: 'Dev', role: 'admin' }] });
     });
 
-    test('only an admin of the environment creates a workspace, and becomes its admin; the handle is checked and unique', async () => {
+    test('only a server admin creates a workspace, and becomes its admin; the handle is checked and unique', async () => {
         const created = await dev('POST', '/workspaces', { handle: 'mydevworkspace', name: 'My dev workspace' });
         expect(created).toMatchObject({ status: 201, body: { handle: 'mydevworkspace' } });
         expect((await dev('GET', '/w/mydevworkspace')).body).toMatchObject({ name: 'My dev workspace', role: 'admin', icon: 'layers' });
@@ -116,14 +116,14 @@ describe('workspaces and their members', () => {
         expect((await dev('POST', '/w/team/members', { email, role: 'viewer' })).status).toBe(409);
         expect(((await call(bia, 'GET', '/w/team/members')).body.items as { name: string }[]).map(m => m.name)).toEqual(['Bia', 'Dev']);
         // an editor does not manage members
-        expect((await call(bia, 'PATCH', `/w/team/members/${DEV_USER.id}`, { role: 'viewer' })).status).toBe(403);
+        expect((await call(bia, 'PATCH', `/w/team/members/${SEEDED_ADMIN.id}`, { role: 'viewer' })).status).toBe(403);
 
         // the last admin stays
-        expect((await dev('PATCH', `/w/team/members/${DEV_USER.id}`, { role: 'editor' })).status).toBe(409);
-        expect((await dev('DELETE', `/w/team/members/${DEV_USER.id}`)).status).toBe(409);
+        expect((await dev('PATCH', `/w/team/members/${SEEDED_ADMIN.id}`, { role: 'editor' })).status).toBe(409);
+        expect((await dev('DELETE', `/w/team/members/${SEEDED_ADMIN.id}`)).status).toBe(409);
         expect((await dev('PATCH', `/w/team/members/${bia}`, { role: 'admin' })).body.role).toBe('admin');
-        expect((await dev('PATCH', `/w/team/members/${DEV_USER.id}`, { role: 'editor' })).body.role).toBe('editor');
-        expect((await call(bia, 'DELETE', `/w/team/members/${DEV_USER.id}`)).status).toBe(200);
+        expect((await dev('PATCH', `/w/team/members/${SEEDED_ADMIN.id}`, { role: 'editor' })).body.role).toBe('editor');
+        expect((await call(bia, 'DELETE', `/w/team/members/${SEEDED_ADMIN.id}`)).status).toBe(200);
         expect((await dev('GET', '/w/team')).status).toBe(403);
     });
 

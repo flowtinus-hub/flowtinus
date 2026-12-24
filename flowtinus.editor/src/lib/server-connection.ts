@@ -150,3 +150,5 @@ export function useServerKind(): ServerKind {
 }
 
 export const useLocalServer = () => useServerKind() === 'local';
+
+export const useHasSignIn = () => useServerKind() === 'server';

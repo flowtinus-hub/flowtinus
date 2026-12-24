@@ -41,7 +41,17 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-flowtinus}:${POSTGRES_PASSWORD:-flowtinus}@postgres:5432/${POSTGRES_DB:-flowtinus}
       ENVIRONMENT: ${ENVIRONMENT:-DEV}
       API_PORT: 5190
-      # empty in DEV: the fixed dev key, as `npm run start` (the secrets stored there still decrypt)
+      # development only: without it, SECRETS_KEYS and EDITOR_URL are required
+      SEED_DEV: ${SEED_DEV:-}
+      SEED_DEV_PAT: ${SEED_DEV_PAT:-}
+      EDITOR_URL: ${EDITOR_URL:-}
+      SESSION_IDLE_DAYS: ${SESSION_IDLE_DAYS:-}
+      SESSION_MAX_DAYS: ${SESSION_MAX_DAYS:-}
+      PASSWORD_SIGN_IN: ${PASSWORD_SIGN_IN:-}
+      OIDC_PROVIDERS: ${OIDC_PROVIDERS:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      AUDIT_RETENTION_DAYS: ${AUDIT_RETENTION_DAYS:-}
+      # empty with SEED_DEV=true: the fixed dev key, as `npm run start` (the secrets stored there still decrypt)
       SECRETS_KEYS: ${SECRETS_KEYS:-}
       WORKERS: ${WORKERS:-1}
       WORKER_TAGS: ${WORKER_TAGS:-default}
@@ -52,11 +62,24 @@ services:
       # one JSON event per line, its fields searchable in OpenObserve (profile observability); pretty is for a terminal
       LOG_FORMAT: json
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # more certificate authorities to trust: the proxy's own is in /etc/flowtinus/ca (profile proxy)
+      NODE_EXTRA_CA_CERTS: ${SERVER_CA_CERTS:-}
     ports:
-      - '5190:5190'
+      # 127.0.0.1:5190 leaves the proxy as the only way in from other machines
+      - '${SERVER_PORT:-5190}:5190'
+    volumes: &server-volumes
+      - proxy-ca:/etc/flowtinus/ca:ro
+    networks:
+      default:
+      proxy:
+        aliases: [api]
     depends_on:
       postgres:
         condition: service_healthy
+      # only with the profile proxy: its CA is read when the server starts
+      proxy:
+        condition: service_healthy
+        required: false
     healthcheck:
       # the slim image has no curl: Bun asks
       test: ['CMD', 'bun', '-e', "fetch('http://localhost:5190/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
@@ -75,6 +98,7 @@ services:
     logging: *logging
     command: ['bun', 'flowtinus.server/supervisor/main.ts']
     environment: *server-env
+    volumes: *server-volumes
     depends_on:
       postgres:
         condition: service_healthy
@@ -136,6 +160,72 @@ services:
       postgres:
         condition: service_healthy
 
+  # an identity provider to develop the sign-in against, only with `--profile auth` (docs/authentication.md): http://localhost:8181.
+  # Every credential here and in the realm is public and for development: never expose it. It keeps nothing: a new container
+  # imports the realm again
+  keycloak:
+    profiles: ['auth']
+    image: quay.io/keycloak/keycloak:26.8.4
+    restart: unless-stopped
+    command: ['start-dev', '--import-realm']
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_USER:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_PASSWORD:-flowtinus-dev-keycloak}
+      # the only address its client sends people back to
+      FLOWTINUS_EDITOR_URL: ${KEYCLOAK_EDITOR_URL:-http://localhost:5180}
+      # its address is the one it is asked at: through the proxy, https://keycloak.localhost:8443
+      KC_PROXY_HEADERS: xforwarded
+    ports:
+      - '127.0.0.1:${KEYCLOAK_PORT:-8181}:8080'
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+
+  # the whole product behind HTTPS, with a build of the editor and no Vite, only with `--profile server --profile proxy`
+  # (docs/authentication.md): https://localhost:8443, and Keycloak at https://keycloak.localhost:8443. Its certificates
+  # are of its own CA, which no browser knows
+  proxy:
+    profiles: ['proxy']
+    build:
+      context: .
+      dockerfile: proxy/Dockerfile
+    image: flowtinus-proxy
+    restart: unless-stopped
+    logging: *logging
+    environment: &proxy-env
+      PROXY_PORT: ${PROXY_PORT:-8443}
+    ports:
+      # the same port inside: the server reaches Keycloak at the address the browser does
+      - '127.0.0.1:${PROXY_PORT:-8443}:${PROXY_PORT:-8443}'
+    volumes:
+      - proxy:/data
+      - proxy-ca:/ca
+    networks:
+      default:
+      proxy:
+        # what TRUSTED_PROXIES names
+        ipv4_address: ${PROXY_ADDRESS:-10.213.47.2}
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:2019/config/']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  # https://keycloak.localhost inside the server's container (proxy/keycloak-loopback.sh says why)
+  keycloak-loopback:
+    profiles: ['proxy']
+    image: flowtinus-proxy
+    restart: unless-stopped
+    logging: *logging
+    command: ['keycloak-loopback.sh']
+    environment: *proxy-env
+    network_mode: 'service:server'
+    depends_on:
+      server:
+        condition: service_healthy
+        restart: true
+      proxy:
+        condition: service_started
+
   # a local GitLab to test git sync against, only with `--profile git`: http://localhost:8929 (root / GITLAB_ROOT_PASSWORD),
   # git over ssh on 2224. The first start takes some minutes. From the other containers it is http://gitlab:8929.
   gitlab:
@@ -163,8 +253,17 @@ services:
       - gitlab-logs:/var/log/gitlab
       - gitlab-data:/var/opt/gitlab
 
+networks:
+  # the proxy has a fixed address in it; a range Docker does not give out by itself
+  proxy:
+    ipam:
+      config:
+        - subnet: ${PROXY_SUBNET:-10.213.47.0/29}
+
 volumes:
   postgres:
+  proxy:
+  proxy-ca:
   openobserve:
   otel-collector:
   gitlab-config:
