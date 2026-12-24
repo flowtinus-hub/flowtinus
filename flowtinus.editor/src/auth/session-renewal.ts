@@ -2,6 +2,7 @@ import { api } from '@/lib/api';
 import { isPageHidden } from '@/lib/use-page-visible';
 
 const CHECK_EVERY_MS = 4_000;
+const CHECK_TIMEOUT_MS = 15_000;
 const RENEW_EVERY_MS = 60_000;
 const INPUTS = ['pointerdown', 'keydown', 'wheel'] as const;
 
@@ -9,11 +10,22 @@ const INPUTS = ['pointerdown', 'keydown', 'wheel'] as const;
 export function checkWhileVisible(): () => void {
     let pending: AbortController | undefined;
     const check = () => {
-        pending?.abort();
-        if (!isPageHidden()) {
-            pending = new AbortController();
-            void api('/auth/sessions/current', { signal: pending.signal });
+        if (isPageHidden()) {
+            pending?.abort();
+            pending = undefined;
+            return;
         }
+        if (pending) {
+            return;
+        }
+        const controller = new AbortController();
+        pending = controller;
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]);
+        void api('/auth/sessions/current', { signal }).finally(() => {
+            if (pending === controller) {
+                pending = undefined;
+            }
+        });
     };
     const timer = setInterval(check, CHECK_EVERY_MS);
     document.addEventListener('visibilitychange', check);

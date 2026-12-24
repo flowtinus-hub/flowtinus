@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { watchUnsentEdits } from '@/auth/unsent-edits';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -9,18 +10,21 @@ export function NameForm({ name, onChanged }: { name: string; onChanged: () => P
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
     const [saved, setSaved] = useState(false);
+    const changed = !saved && value.trim() !== name;
+
+    useEffect(() => watchUnsentEdits(() => changed, 'manual'), [changed]);
 
     const submit = async (event: FormEvent) => {
         event.preventDefault();
         setSaved(false);
         setBusy(true);
         const result = await rename(value);
+        setSaved(result.ok);
         if (result.ok) {
             setValue(result.value.name);
             await onChanged();
         }
         setBusy(false);
-        setSaved(result.ok);
         setError(result.ok ? '' : (result.error.fields?.name ?? result.error.message));
     };
 
@@ -42,7 +46,7 @@ export function NameForm({ name, onChanged }: { name: string; onChanged: () => P
                         setSaved(false);
                     }}
                 />
-                <Button type="submit" variant="outline" disabled={busy || !value.trim() || value.trim() === name}>
+                <Button type="submit" variant="outline" disabled={busy || !value.trim() || !changed}>
                     {busy ? 'Saving...' : 'Save name'}
                 </Button>
             </div>

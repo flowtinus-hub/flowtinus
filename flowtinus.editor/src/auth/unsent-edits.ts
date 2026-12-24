@@ -1,18 +1,19 @@
 /** what the page typed and the server does not have, a save it refused included */
 type Source = () => boolean;
 
-const sources = new Set<Source>();
+type SaveMode = 'autosave' | 'manual';
+const sources = new Map<Source, SaveMode>();
 
-export function watchUnsentEdits(source: Source): () => void {
-    sources.add(source);
+export function watchUnsentEdits(source: Source, mode: SaveMode = 'autosave'): () => void {
+    sources.set(source, mode);
     return () => void sources.delete(source);
 }
 
-export const hasUnsentEdits = () => [...sources].some(source => source());
+export const hasUnsentEdits = () => [...sources.keys()].some(source => source());
 
 export async function waitForAutosaves(timeoutMs = 5_000): Promise<void> {
     const until = Date.now() + timeoutMs;
-    while (hasUnsentEdits() && Date.now() < until) {
+    while (Date.now() < until && [...sources].some(([source, mode]) => mode === 'autosave' && source())) {
         await new Promise(resolve => setTimeout(resolve, 100));
     }
 }

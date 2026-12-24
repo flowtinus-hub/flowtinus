@@ -215,6 +215,9 @@ function proxies(value: string | undefined): string[] {
 export function readAppSettings(env: Record<string, string | undefined> = process.env): AppSettings {
     const localRepo = gitClonePath('LOCAL_REPO', env.LOCAL_REPO);
     const environment = localRepo ? LOCAL_ENVIRONMENT : env.ENVIRONMENT?.trim() || 'DEV';
+    if (!localRepo && environment === LOCAL_ENVIRONMENT) {
+        throw new AppSettingsError('ENVIRONMENT=LOCAL is reserved for servers with LOCAL_REPO. Choose another environment name.');
+    }
     const seedDev = !localRepo && readSeedDev(env.SEED_DEV, environment);
     return {
         databaseUrl: env.DATABASE_URL?.trim() || undefined,

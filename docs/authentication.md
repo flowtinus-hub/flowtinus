@@ -3,11 +3,13 @@
 A server lets people sign in with a password, through OIDC identity providers (Keycloak, Auth0, Entra ID, Clerk...), or
 both. The user, their profile and their session are Flowtinus's own: a provider only proves who a person is
 ([ADR 0010](adr/0010-user-profile-and-session-are-flowtinus-own.md)). A local server (`LOCAL_REPO`) has no sign-in and
-ignores these settings.
+ignores these settings. `ENVIRONMENT=LOCAL` is reserved for this mode: without `LOCAL_REPO` the server refuses to start
+with that name.
 
-While a signed-in tab is visible, the editor checks the session every four seconds, even on an idle page. It checks again
-when the tab becomes visible. These checks do not extend the session. If it ends, the editor offers to sign in again in
-another tab so the person can keep unsaved edits.
+While a signed-in tab is visible, the editor checks the session every four seconds unless a check is still pending.
+Each check has a 15-second timeout. Hiding the tab cancels the check; showing it starts a new one. These checks do not
+extend the session. If it ends, the editor warns about unsaved changes to flows, scripts or the profile name and offers
+to sign in again in another tab to keep those edits.
 
 | Variable           | Default | What it is                                       |
 | ------------------ | ------- | ------------------------------------------------ |

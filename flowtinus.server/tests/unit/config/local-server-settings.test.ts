@@ -30,6 +30,11 @@ describe('LOCAL_REPO', () => {
         expect(readAppSettings({ LOCAL_REPO: ' ' }).localRepo).toBeUndefined();
     });
 
+    test('only a local server can report LOCAL to the editor', () => {
+        expect(() => readAppSettings({ ENVIRONMENT: 'LOCAL' })).toThrow('LOCAL_REPO');
+        expect(() => readAppSettings({ ENVIRONMENT: ' LOCAL ', LOCAL_REPO: ' ' })).toThrow('LOCAL_REPO');
+    });
+
     test('a folder that is not a clone is refused', () => {
         expect(() => readAppSettings({ LOCAL_REPO: join(dir, 'nowhere') })).toThrow('LOCAL_REPO');
         expect(() => readAppSettings({ LOCAL_REPO: dir })).toThrow('LOCAL_REPO');
