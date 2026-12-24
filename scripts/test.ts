@@ -1,20 +1,11 @@
-/*
- * `bun run test` at the root: every package's tests but the server's tests/containers (Testcontainers and supervisor
- * processes: Docker and a minute or two on CI), the suites at the same time, each one's output printed whole when it
- * ends (failures last, so they are what the terminal shows). `bun run test:all` (--all) adds tests/containers, in
- * parallel (mostly waiting on Docker and on timers): CI runs it on pull requests to main. The rest of the server
- * (PGlite in memory: CPU) runs in up to three shards, one file at a time each: one per 4 cores, so CI's 4 cores run
- * one (with more, the tests ran out of time). Side by side, a test may take longer than Bun's 5 s default, hence
- * --timeout. Exits 1 when any suite failed.
- */
-
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 type Suite = { name: string; cwd: string; args: string[] };
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const SHARDS = Math.min(3, Math.max(1, Math.floor(availableParallelism() / 4)));
+// PGlite is CPU-bound: more than one shard per four cores led to timeouts. CI gives each shard its own runner.
+const SHARDS = process.argv.includes('--skip-server-shards') ? 0 : Math.min(3, Math.max(1, Math.floor(availableParallelism() / 4)));
 const SUITES: Suite[] = [
     ...(process.argv.includes('--all')
         ? [{ name: 'server: containers', cwd: 'flowtinus.server', args: ['tests/containers', '--parallel=6'] }]
