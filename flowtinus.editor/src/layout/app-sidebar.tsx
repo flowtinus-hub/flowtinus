@@ -1,10 +1,10 @@
-import { Check, ChevronsUpDown, FolderKanban, History, KeyRound, LayoutGrid, Plug, Plus, Settings, TriangleAlert, GitPullRequest, CirclePause, Layers, ScrollText, Users, Boxes } from 'lucide-react';
+import { Check, ChevronsUpDown, FolderKanban, History, KeyRound, LayoutGrid, Plug, Plus, Settings, TriangleAlert, GitPullRequest, CirclePause, Layers, ScrollText, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { arrivedCount, CHANGES_CHANGED, GIT_STATUS_CHANGED, gitAhead, listArrivedDisabled, ONLY_PULL_REQUESTS, TREE_APPLIED, TRIGGERS_SWITCHED, type GitStatus } from '@/data/git/git-api';
 import { NavLink, useLocation, useNavigate } from 'react-router';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarRail, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
-import { AUDIT_PATH, connectionsPath, environmentsPath, projectsPath, RUNS_PATH, secretsPath, SERVER_WORKSPACES_PATH, USERS_PATH, WORKERS_PATH, workspaceSettingsPath, WORKSPACES_PATH } from '@/app/paths';
+import { AUDIT_PATH, connectionsPath, environmentsPath, projectsPath, RUNS_PATH, secretsPath, USERS_PATH, WORKERS_PATH, workspaceSettingsPath, WORKSPACES_PATH } from '@/app/paths';
 import { useMe, useMenuWorkspace } from '@/data/workspaces/use-workspace';
 import { ROLE_LABEL, type Membership } from '@/data/workspaces/workspace';
 import { NewWorkspaceDialog } from '@/pages/workspaces/new-workspace-dialog';
@@ -59,7 +59,7 @@ function WorkspaceSwitcher({
                     ))}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onSelect={() => navigate(WORKSPACES_PATH)}>
-                        <LayoutGrid /> All workspaces
+                        <LayoutGrid /> Workspaces
                     </DropdownMenuItem>
                     {canCreate && (
                         <DropdownMenuItem onSelect={() => setCreating(true)}>
@@ -180,7 +180,6 @@ export function AppSidebar() {
         ...(administers
             ? [
                   { to: USERS_PATH, label: 'Users', icon: Users },
-                  { to: SERVER_WORKSPACES_PATH, label: 'All workspaces', icon: Boxes },
                   { to: AUDIT_PATH, label: 'Audit', icon: ScrollText },
               ]
             : []),
