@@ -21,9 +21,8 @@ import { SetupPage } from '@/pages/setup/setup-page';
 import { AuditPage } from '@/pages/audit/audit-page';
 import { EmergencyPage } from '@/pages/emergency/emergency-page';
 import { InvitePage, RecoverPage } from '@/pages/link/link-pages';
-import { ServerWorkspacesPage } from '@/pages/server-workspaces/server-workspaces-page';
 import { UsersPage } from '@/pages/users/users-page';
-import { AUDIT_PATH, EMERGENCY_PATH, INVITE_PATH, PROVIDER_RETURN_PATH, RECOVER_PATH, SERVER_WORKSPACES_PATH, SETUP_PATH, SIGN_IN_PATH, USERS_PATH } from './paths';
+import { AUDIT_PATH, EMERGENCY_PATH, INVITE_PATH, OTHER_WORKSPACES_PATH, PROVIDER_RETURN_PATH, RECOVER_PATH, SETUP_PATH, SIGN_IN_PATH, USERS_PATH } from './paths';
 import type { IsPage } from './page-after';
 import { HomeRedirect, WorkspaceScope } from './workspace-scope';
 
@@ -65,7 +64,7 @@ const pages: RouteObject[] = [
             { path: 'profile', element: <ProfilePage /> },
             { path: AUDIT_PATH, element: <AuditPage /> },
             { path: USERS_PATH, element: <UsersPage /> },
-            { path: SERVER_WORKSPACES_PATH, element: <ServerWorkspacesPage /> },
+            { path: '/admin/workspaces', element: <Navigate to={OTHER_WORKSPACES_PATH} replace /> },
         ],
     },
     {

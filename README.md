@@ -106,8 +106,8 @@ A server admin manages the users at `/admin/users`:
 
 Each link is shown once, to who made it, and works once. Nobody is ever deleted.
 
-A server admin has no access to what a workspace holds. `/admin/workspaces` shows every workspace with its members only;
-to go in, a server admin enters it as an admin, which its members see and the audit records.
+A server admin has no access to what a workspace holds. **Other workspaces**, in `/workspaces`, lists the ones they do
+not administer; to go in, a server admin enters it as an admin, which its members see and the audit records.
 
 ## Audit
 

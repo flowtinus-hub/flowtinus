@@ -24,10 +24,8 @@ export const AUDIT_PATH = '/admin/audit';
 
 export const USERS_PATH = '/admin/users';
 
-export const SERVER_WORKSPACES_PATH = '/admin/workspaces';
-
-/** the user's workspaces (cards) */
 export const WORKSPACES_PATH = '/workspaces';
+export const OTHER_WORKSPACES_PATH = `${WORKSPACES_PATH}?tab=others`;
 
 /** a workspace's home: its projects */
 export const workspacePath = (ws: string) => `/w/${ws}`;

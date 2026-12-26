@@ -35,7 +35,7 @@ function filterOf(params: URLSearchParams, page: number): UserFilter {
 
 export function UsersPage() {
     const local = useLocalServer();
-    const { state: meState, reload: reloadMe } = useMe();
+    const { state: meState } = useMe();
     const { params, page, setFilters, clear } = usePagedFilters();
     const filter = filterOf(params, page);
     const users = useResource(JSON.stringify(filter), () => listUsers(filter));
@@ -57,14 +57,6 @@ export function UsersPage() {
         const result = await users.run(change);
         if (result.ok && result.value.link) {
             setShown({ kind, name, link: result.value.link });
-        }
-        return result;
-    };
-
-    const changing = async <T,>(user: ServerUser, change: Promise<ApiResult<T>>) => {
-        const result = await users.run(change);
-        if (result.ok && user.id === myId) {
-            await reloadMe();
         }
         return result;
     };
@@ -97,7 +89,7 @@ export function UsersPage() {
                 submit: 'Save',
                 busy: 'Saving...',
                 user,
-                onSubmit: ({ email }) => changing(user, showing('invitation', user.name, changeEmail(user.id, email))),
+                onSubmit: ({ email }) => showing('invitation', user.name, changeEmail(user.id, email)),
             }),
         providerEmail: user => setAtProvider(user),
         cancel: user =>
@@ -127,7 +119,7 @@ export function UsersPage() {
                 confirmLabel: user.isAdmin ? 'Take it' : 'Make server admin',
                 busyLabel: 'Saving...',
                 destructive: user.isAdmin,
-                onConfirm: () => changing(user, setServerAdmin(user.id, !user.isAdmin)),
+                onConfirm: () => users.run(setServerAdmin(user.id, !user.isAdmin)),
             }),
         deactivate: async user => {
             setFailure('');
@@ -143,14 +135,14 @@ export function UsersPage() {
                     'They lose access now: their sessions, access tokens and links end for good, and so does the server admin privilege. What they set up (schedules, webhooks, deployments) goes on.',
                 warning: withoutAdmin.length > 0 && (
                     <>
-                        Left without an active admin: {withoutAdmin.map(w => w.name).join(', ')}. A server admin can enter them from All
-                        workspaces.
+                        Left without an active admin: {withoutAdmin.map(w => w.name).join(', ')}. A server admin can enter them from
+                        Workspaces, in Other workspaces.
                     </>
                 ),
                 confirmLabel: 'Deactivate',
                 busyLabel: 'Deactivating...',
                 destructive: true,
-                onConfirm: () => changing(user, deactivateUser(user.id)),
+                onConfirm: () => users.run(deactivateUser(user.id)),
             });
         },
         reactivate: user =>
@@ -303,24 +295,28 @@ function UserList({ users, myId, providers, actions }: UserListProps) {
                         )}
                     </div>
                     <UserStatusBadge status={user.status} />
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={`Actions for ${user.name}`}>
-                                <Ellipsis />
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="min-w-52">
-                            {menuOf(user, providers).map(({ action, label, destructive }) => (
-                                <DropdownMenuItem
-                                    key={action}
-                                    variant={destructive ? 'destructive' : 'default'}
-                                    onSelect={() => void actions[action](user)}
-                                >
-                                    {label}
-                                </DropdownMenuItem>
-                            ))}
-                        </DropdownMenuContent>
-                    </DropdownMenu>
+                    {!myId || user.id === myId ? (
+                        <span className="size-8 shrink-0" />
+                    ) : (
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={`Actions for ${user.name}`}>
+                                    <Ellipsis />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="min-w-52">
+                                {menuOf(user, providers).map(({ action, label, destructive }) => (
+                                    <DropdownMenuItem
+                                        key={action}
+                                        variant={destructive ? 'destructive' : 'default'}
+                                        onSelect={() => void actions[action](user)}
+                                    >
+                                        {label}
+                                    </DropdownMenuItem>
+                                ))}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    )}
                 </li>
             ))}
         </ul>
